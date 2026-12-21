@@ -1,0 +1,274 @@
+from datetime import datetime
+from zoneinfo import ZoneInfo
+from math import radians, cos, sin, asin, sqrt, ceil
+from functools import lru_cache
+from pydantic import BaseModel, Field, ConfigDict
+from scripts.validate import CITIES, ALLERGENS, DIETS, is_open
+from .store import *
+
+
+class Profile(BaseModel):
+    city: str
+    diet: str
+    budget: int = Field(default=500, gt=0)
+    address: str = Field(default="", max_length=300)
+    allergies: str = ""
+    lat: float | None = Field(default=None, ge=-90, le=90)
+    lng: float | None = Field(default=None, ge=-180, le=180)
+
+
+def profile(p):
+    p = p.copy()
+    for k in ("lat", "lng"):
+        if p.get(k) == "":
+            p[k] = None
+    if "allergens" in p:
+        p["allergies"] = ", ".join(p["allergens"])
+    p = Profile(**p).model_dump()
+    check(p["city"] in CITIES and p["diet"] in DIETS, "Choose a listed city and diet.")
+    names = {
+        a.strip().lower().replace("peanuts", "peanut").replace(" ", "_")
+        for a in p["allergies"].split(",")
+        if a.strip()
+    }
+    check(
+        names <= ALLERGENS,
+        "Use comma-separated allergens from " + ", ".join(sorted(ALLERGENS)),
+    )
+    p["allergies"] = ", ".join(sorted(names))
+    return p
+
+
+@lru_cache
+def catalog():
+    with engine.connect() as c:
+        return tuple(dict(c.execute(select(t)).all()) for t in (restaurants, dishes))
+
+
+def now():
+    return datetime.now(ZoneInfo("Asia/Kolkata"))
+
+
+def estimate(r, p):
+    lat, lng = p.get("lat"), p.get("lng")
+    if lat is None or lng is None:
+        return 15
+    a = (
+        sin(radians(lat - r["lat"]) / 2) ** 2
+        + cos(radians(lat))
+        * cos(radians(r["lat"]))
+        * sin(radians(lng - r["lng"]) / 2) ** 2
+    )
+    return ceil(2 * 6371 * asin(sqrt(a)) * 3)
+
+
+def safe(d, p):
+    return (
+        d["veg_type"] in DIETS[p["diet"]]
+        and (p["diet"] != "jain" or d["jain_friendly"])
+        and d.get("allergens") is not None
+        and not set(d["allergens"]).intersection(p["allergies"].split(", "))
+    )
+
+
+def dish(i, p):
+    rs, ds = catalog()
+    check(i in ds, "Unknown dish")
+    d = ds[i]
+    r = rs[d["restaurant_id"]]
+    check(r["city"] == p["city"], "Choose a restaurant in your city.")
+    check(is_open(r, now().time()), "Restaurant closed. Choose another restaurant.")
+    check(safe(d, p), "Diet or allergy conflict. Try another dish.")
+    return dict(d, restaurant=r["name"], eta=d["prep_minutes"] + estimate(r, p))
+
+
+def search(p, f):
+    rs, ds = catalog()
+    result = []
+    for i, d in ds.items():
+        r = rs[d["restaurant_id"]]
+        if r["city"] != p["city"] or not safe(d, p) or not is_open(r, now().time()):
+            continue
+        if f.get("restaurant_id") and f["restaurant_id"] != r["id"]:
+            continue
+        if f.get("cuisine") and f["cuisine"].lower() not in r["cuisine"].lower():
+            continue
+        if (
+            f.get("query")
+            and f["query"].lower() not in (d["name"] + " " + r["name"]).lower()
+        ):
+            continue
+        if d["price"] > f.get("max_price", p["budget"]) or r["rating"] < f.get(
+            "min_rating", 0
+        ):
+            continue
+        if f.get("min_spice", 0) > d["spice_level"] or (
+            "max_spice" in f and not 0 < d["spice_level"] <= f["max_spice"]
+        ):
+            continue
+        if set(f.get("avoid", [])).intersection(d["allergens"]):
+            continue
+        if f.get("diet") and not safe(d, dict(p, diet=f["diet"])):
+            continue
+        row = dish(i, p)
+        if row["eta"] <= f.get("max_eta", 10000):
+            result.append(row)
+    return sorted(result, key=lambda d: -d["rating"])
+
+
+def status(o):
+    if o.get("cancelled"):
+        return "CANCELLED"
+    return ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"][
+        min(4, int((time.time() - o["created"]) / 30))
+    ]
+
+
+def summary(o):
+    return dict(id=o["id"], status=status(o), total=o["total"] // 100)
+
+
+def invalidate(a):
+    a["version"] += 1
+    a.pop("preview", None)
+
+
+def basket(a):
+    items = [dict(dish(i, a["profile"]), quantity=n) for i, n in a["cart"].items()]
+    return dict(
+        items=items,
+        total=sum(d["quantity"] * d["price"] for d in items),
+        version=a["version"],
+    )
+
+
+def execute(c, uid, op, x):
+    a = get(c, accounts, uid, True)
+    p = a["profile"]
+    if op in ("search", "menu"):
+        return {"results": search(p, x)[:25]}
+    if op == "profile":
+        a["profile"] = profile(x)
+        a["results"] = []
+        invalidate(a)
+        basket(a)
+    elif op == "cart":
+        i = x["dish_id"]
+        n = x.get("quantity", 1)
+        check(type(n) == int and 0 <= n <= 100, "Quantity must be 0 to 100.")
+        if n:
+            d = dish(i, p)
+            if x.get("replace_id"):
+                check(x["replace_id"] in a["cart"], "Item no longer in cart")
+                del a["cart"][x["replace_id"]]
+            if any(
+                catalog()[1][k]["restaurant_id"] != d["restaurant_id"]
+                for k in a["cart"]
+            ):
+                check(
+                    x.get("switch") is True,
+                    "Switch restaurants? This clears the current bag.",
+                )
+                a["cart"] = {}
+            a["cart"][i] = n
+            total = basket(a)["total"]
+            cap = x.get("hard_cap") or a.get("cap")
+            check(
+                not cap or total <= cap, "Over the hard limit. Choose a cheaper meal."
+            )
+            check(
+                total <= p["budget"] or x.get("allow_budget") is True,
+                "Over your saved budget. Approve this change?",
+            )
+            if cap:
+                a["cap"] = cap
+        else:
+            a["cart"].pop(i, None)
+        if not a["cart"]:
+            a.pop("cap", None)
+        invalidate(a)
+    elif op == "preview":
+        check(
+            a["cart"] and p.get("address", "").strip(),
+            "Add items and a delivery address first.",
+        )
+        b = basket(a)
+        check(
+            b["total"] <= p["budget"] or x.get("allow_budget") is True,
+            "Over your saved budget. Approve this change?",
+        )
+        a["preview"] = dict(
+            confirmation_id=key(),
+            version=a["version"],
+            address=p["address"],
+            total=b["total"],
+            eta=max(i["eta"] for i in b["items"]),
+            expires=time.time() + 300,
+            second=False,
+        )
+    elif op == "place":
+        q = a.get("preview")
+        check(
+            q
+            and x.get("confirmation_id") == q["confirmation_id"]
+            and q["expires"] > time.time()
+            and q["version"] == a["version"]
+            and p["address"] == q["address"],
+            "Preview expired or changed. Review again.",
+        )
+        check(
+            x.get("approved") is True and x.get("second", False) is q["second"],
+            "Explicit approval required for this step.",
+        )
+        b = basket(a)
+        check(
+            b["total"] == q["total"] and (not a.get("cap") or b["total"] <= a["cap"]),
+            "Total changed. Review again.",
+        )
+        if q["total"] > 2000 and not q["second"]:
+            q["second"] = True
+        else:
+            oid = key()
+            put(
+                c,
+                orders,
+                oid,
+                dict(
+                    id=oid,
+                    user=uid,
+                    items=b["items"],
+                    address=q["address"],
+                    created=time.time(),
+                    total=q["total"] * 100,
+                ),
+            )
+            a["history"].insert(0, oid)
+            a["cart"] = {}
+            a.pop("cap", None)
+            invalidate(a)
+    elif op in ("cancel", "track"):
+        oid = x["order_id"]
+        o = get(c, orders, oid, True)
+        check(o and o["user"] == uid, "Order unavailable")
+        if op == "cancel":
+            check(status(o) in ("PLACED", "ACCEPTED"), "Cancellation window closed")
+            o["cancelled"] = True
+            put(c, orders, oid, o)
+        return summary(o)
+    elif op != "state":
+        raise ValueError("Unknown operation")
+    if op != "state":
+        put(c, accounts, uid, a)
+    history = [summary(get(c, orders, i)) for i in a["history"][:20]]
+    return dict(
+        basket(a),
+        profile=p,
+        preview=a.get("preview"),
+        history=history,
+        order=history[0] if history else None,
+        results=a["results"],
+        messages=a["messages"],
+        trace=a.get("trace", []),
+        guest=a["password"] is None,
+        mode="Gemini" if os.getenv("GEMINI_API_KEY") else "Local demo",
+    )
