@@ -47,7 +47,7 @@ From apps/web run `LIVE=1 npm test` against both running services. Set CHROME to
 
 ## Render deployment
 
-Use render.yaml as a Blueprint. Verify availability in the selected workspace and accept only free plans. Supply GEMINI_API_KEY as a secret and API_URL as the actual public HTTPS API origin for the web proxy. Confirm the generated hostname in Render and update API_URL before testing. Redeploy manually after subsequent pushes. Check /health, /mcp and browser streaming. No hosted URL has been verified yet.
+Use render.yaml as a Blueprint. Verify availability in the selected workspace and accept only free plans. Supply GEMINI_API_KEY as a secret and API_URL as the actual public HTTPS API origin for the web proxy. Confirm the generated hostname in Render and update API_URL before testing. Redeploy manually after subsequent pushes. Check /health, /mcp and browser streaming. [Open the deployed app](https://twiggy-web-mueo.onrender.com) or check [API health](https://twiggy-api-mueo.onrender.com/health). The external MCP URL is https://twiggy-api-mueo.onrender.com/mcp. If Gemini rejects a request, the reply identifies when the local parser handled it.
 
 [Free Render PostgreSQL](https://render.com/docs/free) expires after 30 days, allows one free database per workspace and has no managed backups. Free web services can sleep. Do not store important data here.
 
