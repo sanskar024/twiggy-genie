@@ -1,10 +1,16 @@
+import os
+import time
 from datetime import datetime
-from zoneinfo import ZoneInfo
-from math import radians, cos, sin, asin, sqrt, ceil
 from functools import lru_cache
-from pydantic import BaseModel, Field, ConfigDict
-from scripts.validate import CITIES, ALLERGENS, DIETS, is_open
-from .store import *
+from math import asin, ceil, cos, radians, sin, sqrt
+from zoneinfo import ZoneInfo
+
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+
+from scripts.validate import ALLERGENS, CITIES, DIETS, is_open
+
+from .store import accounts, check, dishes, engine, get, key, orders, put, restaurants
 
 
 class Profile(BaseModel):
@@ -164,7 +170,7 @@ def execute(c, uid, op, x):
     if op in ("search", "menu"):
         return {"results": search(p, x)[:25]}
     if op == "profile":
-        a["profile"] = profile(x)
+        a["profile"] = profile({**p, **x})
         a.pop("pending_cap", None)
         a["results"] = []
         invalidate(a)
@@ -218,6 +224,8 @@ def execute(c, uid, op, x):
         if not a["cart"]:
             a.pop("cap", None)
             a.pop("pending_cap", None)
+        invalidate(a)
+    elif op == "dismiss":
         invalidate(a)
     elif op == "preview":
         check(
@@ -274,6 +282,7 @@ def execute(c, uid, op, x):
                     total=q["total"] * 100,
                 ),
             )
+            a.pop("invite", None)
             a["history"].insert(0, oid)
             a["cart"] = {}
             a.pop("cap", None)
@@ -296,6 +305,7 @@ def execute(c, uid, op, x):
     return dict(
         basket(a, False),
         profile=a["profile"],
+        remember=a.get("remember", False),
         usage=a.get("usage"),
         pending_count=a.get("pending_count", 1),
         preview=a.get("preview")

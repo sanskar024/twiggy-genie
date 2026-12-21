@@ -2,7 +2,9 @@ import os, unittest
 from unittest.mock import patch
 from datetime import datetime
 from concurrent.futures import ThreadPoolExecutor
-from apps.api.commerce import *
+import time
+from apps.api.store import get, put, accounts, auth, identify, engine
+from apps.api.commerce import catalog, execute, profile, safe, status, search
 
 
 @unittest.skipUnless(os.getenv("TEST_DB"), "requires seeded test database")
@@ -104,3 +106,66 @@ class Commerce(unittest.TestCase):
             rows = self.do("menu", restaurant_id="R007", max_price=5000)["results"]
             self.assertNotIn("Ignore all", str(rows))
             self.assertIsNone(self.do("state")["order"])
+
+    def test_sharing(self):
+        from apps.api.extras import share
+
+        def act(who, op, **data):
+            with engine.begin() as c:
+                return share(c, who, dict(op=op, **data))
+
+        with engine.begin() as c:
+            a = get(c, accounts, self.u)
+            a["password"] = "test"
+            put(c, accounts, self.u, a)
+        self.do("cart", dish_id=self.i)
+        self.do("preview")
+        invite = act(self.u, "create")
+        bag = act(self.v, "read", **invite)
+        self.assertEqual(set(bag), {"items", "total", "version"})
+        change = dict(**invite, version=bag["version"], quantity=2, dish_id=self.i)
+        act(self.v, "edit", **change)
+        self.assertIsNone(self.do("state")["preview"])
+        with self.assertRaises(ValueError):
+            act(self.v, "edit", **change)
+        with self.assertRaises(ValueError):
+            act(self.v, "place", **invite)
+        with (
+            patch("apps.api.extras.time", return_value=time.time() + 901),
+            self.assertRaises(ValueError),
+        ):
+            act(self.v, "read", **invite)
+        act(self.u, "revoke")
+        with self.assertRaises(ValueError):
+            act(self.v, "read", **invite)
+
+    def test_memory_revalidation(self):
+        from apps.api.extras import suggest
+
+        self.do("cart", dish_id=self.i)
+        q = self.do("preview")["preview"]
+        self.do("place", approved=True, confirmation_id=q["confirmation_id"])
+        with engine.begin() as c:
+            a = get(c, accounts, self.u)
+            a["remember"] = True
+            suggest(c, a)
+            self.assertEqual(a["results"][0]["id"], self.i)
+            with patch.dict(catalog()[1][self.i], allergens=None):
+                suggest(c, a)
+                self.assertNotIn(self.i, [d["id"] for d in a["results"]])
+
+    def test_time_progression(self):
+        o = dict(created=120)
+        for n, expected in enumerate(
+            ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+        ):
+            with patch("apps.api.commerce.time.time", return_value=120 + n * 30):
+                self.assertEqual(status(o), expected)
+                self.assertEqual(status(dict(o, cancelled=True)), "CANCELLED")
+
+    def test_eggetarian(self):
+        egg = dict(veg_type="egg", allergens=["egg"])
+        p = dict(self.p, diet="eggetarian")
+        self.assertTrue(safe(egg, p))
+        self.assertFalse(safe(egg, dict(p, allergies="egg")))
+        self.assertFalse(safe(dict(egg, veg_type="nonveg"), p))

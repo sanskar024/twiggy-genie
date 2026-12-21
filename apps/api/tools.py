@@ -1,11 +1,14 @@
-from .contracts import Cart, Order, Menu, Discovery
-from pydantic import StrictBool, StrictInt
 import os
 from contextlib import asynccontextmanager
-from mcp.server.fastmcp import FastMCP, Context
-from mcp.server.transport_security import TransportSecuritySettings
+
 from fastapi.responses import JSONResponse
-from .commerce import engine, identify, execute, catalog, get, accounts, search
+from mcp.server.fastmcp import Context, FastMCP
+from mcp.server.transport_security import TransportSecuritySettings
+from pydantic import StrictBool, StrictInt
+
+from .commerce import catalog, execute, search
+from .store import accounts, engine, get, identify
+from .contracts import Cart, Discovery, Menu, Order
 
 hosts = [
     "127.0.0.1:*",

@@ -1,15 +1,22 @@
 """Model proposes an intent. The graph controls which tool may execute."""
 
-import os, re, time, json, asyncio
+import asyncio
+import json
+import os
+import re
+import time
 from typing import Literal
+
 import httpx
-from langgraph.graph import StateGraph, START, END
+from fastapi import Request
+from fastapi.responses import StreamingResponse
+from langgraph.graph import END, START, StateGraph
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, Field
-from fastapi import Request
-from fastapi.responses import StreamingResponse
-from .commerce import *
+
+from .commerce import ALLERGENS, execute, invalidate
+from .store import accounts, check, engine, get, identify, put
 
 
 class Plan(BaseModel):
@@ -30,6 +37,23 @@ class Plan(BaseModel):
 
 def local(text):
     t = text.lower()
+    for phrase, translation in {
+        "kam teekha": "less spicy",
+        "kam tikha": "less spicy",
+        "teekha": "spicy",
+        "tikha": "spicy",
+        "do kar do": "make it two",
+        "do karna": "make it two",
+        "pehla": "first",
+        "dusra": "second",
+        "teesra": "third",
+        "jodo": "add",
+        "hatao": "remove",
+        "shakahari": "veg",
+        "dikhao": "show",
+    }.items():
+        t = t.replace(phrase, translation)
+    t = re.sub(r"(\d+)\s*(?:rupaye |rupees )?(?:ke andar|se kam|tak)", r"under \1", t)
     p = Plan()
     if t in ("something nice", "something", "food", "hi", "hello", "yes", "ok"):
         p.action = "clarify"
@@ -168,7 +192,12 @@ async def act(state):
             if plan.action == "clarify":
                 return reply(plan.message or "Which cuisine or dish would you like?")
             if plan.action == "search":
-                venue = re.search(r"\bfrom\s+([^,?.]+)", state["text"], re.I)
+                if plan.avoid and not set(plan.avoid) <= ALLERGENS:
+                    return reply(
+                        "I can’t verify that allergen. Please check the listed ingredients before choosing.",
+                        [],
+                    )
+                venue = re.search(r"\bfrom\s+([^,?.]+)", state["text"], re.IGNORECASE)
                 if venue:
                     plan.query = venue[1].strip()
                 if ("prawn" in plan.query and "shellfish" in p["allergies"]) or (
@@ -267,6 +296,8 @@ async def act(state):
                     args.update(
                         dish_id=alt["id"], replace_id=d["id"], quantity=d["quantity"]
                     )
+                if plan.max_price is not None:
+                    args["hard_cap"] = plan.max_price
                 if not await call("add_to_cart", **args):
                     return reply(state["error"])
                 cart = await call("view_cart")
@@ -298,11 +329,36 @@ async def chat(token, text):
     with engine.begin() as c:
         uid = identify(c, token)
         a = get(c, accounts, uid)
+    if re.fullmatch(
+        r"(yes|ok|haan|confirm|no|no thanks|decline|edit cart|cancel checkout)[.! ]*",
+        text.strip(),
+        re.IGNORECASE,
+    ) and a.get("preview"):
+        with engine.begin() as c:
+            a = get(c, accounts, uid, True)
+            if re.match(r"no|decline|cancel|edit", text.strip(), re.IGNORECASE):
+                invalidate(a)
+                message = "Review closed. Your bag is unchanged."
+            else:
+                message = "Check the current total and use the approval button in your bag. No order was placed."
+            a["messages"] = (a["messages"] + [text, message])[-60:]
+            a["trace"] = []
+            put(c, accounts, uid, a)
+            return execute(c, uid, "state", {})
     outcome = await agent.ainvoke(
         dict(text=text, account=a, token=token, previous=a["messages"][-6:])
     )
     with engine.begin() as c:
         a = get(c, accounts, uid, True)
+        if re.search(
+            r"\b(chahiye|dikhao|teekha|tikha|jodo|kar do|shakahari)\b",
+            text,
+            re.IGNORECASE,
+        ):
+            if outcome["results"] and outcome["plan"].action == "search":
+                outcome["reply"] = "Yeh options dekhiye. " + outcome["reply"]
+            elif outcome["plan"].action == "clarify":
+                outcome["reply"] = "Kaunsi dish chahiye?"
         a["messages"] = (a["messages"] + [text, outcome["reply"]])[-60:]
         a.update(
             results=outcome["results"],
@@ -310,6 +366,8 @@ async def chat(token, text):
             usage=outcome.get("usage"),
         )
         if outcome["plan"].action == "search":
+            if a.get("preview"):
+                invalidate(a)
             a["pending_count"] = outcome["plan"].count
             a["pending_cap"] = outcome["plan"].max_price
         put(c, accounts, uid, a)

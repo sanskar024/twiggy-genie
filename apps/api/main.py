@@ -1,7 +1,20 @@
-from fastapi import FastAPI, Request, Response, HTTPException
-from fastapi.responses import JSONResponse
-from .commerce import *
+import os
 
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+
+from .commerce import catalog, execute, profile, search
+from .store import (
+    accounts,
+    auth,
+    check,
+    digest,
+    engine,
+    get,
+    identify,
+    restaurants,
+    sessions,
+)
 from .tools import attach, lifespan
 
 app = FastAPI(lifespan=lifespan)
@@ -33,6 +46,9 @@ def bearer(req):
 from .agent import stream_routes
 
 stream_routes(app, bearer)
+from .extras import install
+
+install(app, bearer)
 
 
 @app.api_route("/api/{path:path}", methods=["GET", "POST", "DELETE", "PUT"])
@@ -73,6 +89,7 @@ def api(path: str, request: Request, response: Response, body: dict | None = Non
             "profile": "state" if method == "GET" else "profile",
             "cart": "state" if method == "GET" else "cart",
             "restaurants": "search",
+            "dismiss": "dismiss",
             "orders/preview": "preview",
             "orders": "state" if method == "GET" else "place",
         }.get(path)

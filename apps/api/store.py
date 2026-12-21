@@ -1,8 +1,13 @@
-import os, time, secrets, hashlib
-from sqlalchemy import create_engine, Table, Column, String, JSON, MetaData, select
-from sqlalchemy.dialects.postgresql import insert
+import hashlib
+import os
+import secrets
+import time
+
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
+from sqlalchemy import JSON, Column, MetaData, String, Table, create_engine, select
+from sqlalchemy.dialects.postgresql import insert
+
 from scripts.validate import load, validate
 
 url = os.getenv(
@@ -14,7 +19,7 @@ engine = create_engine(
 meta = MetaData()
 accounts, sessions, restaurants, dishes, orders, invites = [
     Table(n, meta, Column("id", String, primary_key=True), Column("data", JSON))
-    for n in "accounts sessions restaurants dishes orders invites".split()
+    for n in ["accounts", "sessions", "restaurants", "dishes", "orders", "invites"]
 ]
 
 
@@ -75,7 +80,13 @@ def auth(c, action, p):
             profile=p
             if action == "eval"
             else dict(
-                city="Bengaluru", allergies="", diet="veg", budget=500, address=""
+                city="Bengaluru",
+                allergies="",
+                diet="veg",
+                budget=500,
+                address="",
+                lat=None,
+                lng=None,
             ),
             password=hasher.hash(password) if action == "signup" else None,
             cart={},

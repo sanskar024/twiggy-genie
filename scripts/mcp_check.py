@@ -6,6 +6,7 @@ base = os.getenv("API_URL", "http://127.0.0.1:8137")
 
 
 async def check():
+    assert httpx.post(base + "/mcp").status_code == 401
     token = (
         httpx.post(
             base + "/api/eval/token",
@@ -44,6 +45,53 @@ async def check():
             await blocked(
                 "place_order", confirmation_id=q["confirmation_id"], approved=False
             )
+            foreign = (
+                httpx.post(
+                    base + "/api/eval/token",
+                    json=dict(city="Bengaluru", diet="veg", allergens=["dairy"]),
+                )
+                .raise_for_status()
+                .json()["token"]
+            )
+            async with (
+                httpx.AsyncClient(
+                    headers={"Authorization": "Bearer " + foreign}
+                ) as other,
+                streamable_http_client(base + "/mcp", http_client=other) as (rx, wx, _),
+                ClientSession(rx, wx) as outsider,
+            ):
+                await outsider.initialize()
+                assert not (
+                    await outsider.call_tool("view_cart", {})
+                ).structuredContent["items"]
+                assert (
+                    await outsider.call_tool(
+                        "place_order",
+                        dict(confirmation_id=q["confirmation_id"], approved=True),
+                    )
+                ).isError
+                from scripts.validate import load
+
+                restaurants, dishes, _ = load()
+                for reason in ("diet", "allergy"):
+                    trap = next(
+                        x
+                        for x in dishes
+                        if any(
+                            r["id"] == x["restaurant_id"]
+                            and r["city"] == "Bengaluru"
+                            and r["is_open"]
+                            for r in restaurants
+                        )
+                        and (
+                            x["veg_type"] == "nonveg"
+                            if reason == "diet"
+                            else x["veg_type"] == "veg" and "dairy" in x["allergens"]
+                        )
+                    )
+                    assert (
+                        await outsider.call_tool("add_to_cart", {"dish_id": trap["id"]})
+                    ).isError
             o = (
                 await call(
                     "place_order", confirmation_id=q["confirmation_id"], approved=True

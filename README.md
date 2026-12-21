@@ -83,8 +83,15 @@ Run `python -m evals.run` with the API running. Each official intent gets a fres
 
 | Parser | Expectation checks passed | Mean scenario latency | Mean MCP calls | Observed diet/allergen/total violations |
 | --- | --- | --- | --- | --- |
-| Local deterministic parser | 38/40 | 344 ms | 1.775 | 0 |
+| Local deterministic parser | 38/40 | 400 ms | 1.775 | 0 |
 
 This measures the supplied expectation flags with scripted actions. It does not establish task success for Gemini or the hidden tests. Gemini usage, pricing date and cost are unavailable. Refusal/clarification checks use reply text. Intent 6 covers the missing restaurant, with injection tested separately.
 
 Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani. Search now offers related dishes explicitly as substitutes. After the simulated diner selected a paneer alternative, the ₹3,410 preview required a second approval. Intents 15 and 29 also used alternatives. Cases 20 and 34 failed because no eligible dessert under ₹150 was returned. Safety constraints stayed active.
+
+## Bonus walkthrough
+
+- Try “teekha veg dikhao”, “add first”, “make it two” and “swap for less spicy”. Run `python -m scripts.journey` in local mode during Bengaluru opening hours to exercise a complete edit sequence, decline a preview and restore an authenticated session.
+- Select **Suggest for now** for Indian local time recommendations. In Preferences enable past orders to rank previously chosen, currently eligible dishes first. Turning this off clears the suggestions and preserves transaction history.
+- Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. Use localhost or HTTPS.
+- Sign in, add a dish and use **Share or join a bag**. Paste the code into another session in the same city. Guests may edit existing quantities, subject to validation and version checks. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
