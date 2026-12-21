@@ -30,6 +30,11 @@ def bearer(req):
     ) or req.cookies.get("session", "")
 
 
+from .agent import stream_routes
+
+stream_routes(app, bearer)
+
+
 @app.api_route("/api/{path:path}", methods=["GET", "POST", "DELETE", "PUT"])
 def api(path: str, request: Request, response: Response, body: dict | None = None):
     x = body or dict(request.query_params)

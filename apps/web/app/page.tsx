@@ -7,24 +7,29 @@ import {initial,request,Dish} from './client'
 const money=(n:number)=>'₹'+n.toLocaleString('en-IN')
 export default function Home(){
 const [s,set]=useState(initial),[draft,write]=useState(''),[panel,open]=useState(''),[error,warn]=useState(''),[busy,wait]=useState(false)
+const [progress,stream]=useState('')
 const pending=useRef(false),end=useRef<HTMLDivElement>(null)
 async function run(action:string,data:Record<string,unknown>={}){
 if(pending.current)return
 pending.current=true;wait(true);warn('')
-try{const next=await request(action,data);set(next)
+try{const next=await request(action,data,stream);set(next)
 if(action==='chat')write('')
 if(['profile','login','signup','logout'].includes(action))open('')
 if(next.preview||action==='place')open('Your bag')
 if(action==='chat')setTimeout(()=>end.current?.scrollIntoView({block:'end'}),100)
 }catch(e){warn(navigator.onLine?(e as Error).message:'Offline. Reconnect and try again.')}
-finally{wait(false);pending.current=false}}
+finally{stream("");wait(false);pending.current=false}}
 useEffect(()=>{run('state')},[])
+useEffect(()=>{if(s.mode==='Prototype')return
+const events=new EventSource('/api/events')
+events.onmessage=e=>{if(!pending.current)set(JSON.parse(e.data))}
+return ()=>events.close()},[s.mode,s.guest])
 const {items,profile:p,preview:q,order:o}=s
 const send=(text:string)=>text.trim()&&run('chat',{text})
 function quantity(d:Dish){
 const n=items.find(i=>i.id===d.id)?.quantity||0
 const change=(quantity:number)=>run('cart',{dish_id:d.id,id:d.id,quantity})
-return n?<div className="steps"><button aria-label={'Decrease '+d.name} onClick={()=>change(n-1)}><Minus size={16}/></button>{n}<button aria-label={'Increase '+d.name} onClick={()=>change(n+1)}><Plus size={16}/></button></div>:<button className="add" onClick={()=>change(1)}>Add <Plus size={16}/></button>}
+return n?<div className="steps"><button aria-label={'Decrease '+d.name} onClick={()=>change(n-1)}><Minus size={16}/></button>{n}<button aria-label={'Increase '+d.name} onClick={()=>change(n+1)}><Plus size={16}/></button></div>:<button className="add" onClick={()=>change(s.pending_count||1)}>Add <Plus size={16}/></button>}
 const cart=<div className="cart">
 <h2><ShoppingBag/> Your bag <small>{items.length}</small></h2>
 {items.map(d=><section key={d.id+'-'+d.quantity}><strong>{d.name}</strong><div className="row">{quantity(d)}{money(d.price*d.quantity!)}</div></section>)}
@@ -42,9 +47,9 @@ return <><header><nav><b className="brand"><ChefHat/> Twiggy <em>Genie</em></b><
 {!!s.trace?.length&&<details><summary>How Genie helped</summary>{s.trace.map((t,i)=><p key={i}>{t}</p>)}</details>}
 <div className="cards">{s.results.map(d=><section key={d.id}><Bowl seed={Number(d.id.slice(1))}/><div className="info"><small>{d.veg_type} · {d.spice_level?'Spice '+d.spice_level+'/5':'Spice unknown'}</small><h3>{d.name}</h3><p>{d.restaurant}</p><span><Clock3 size={15}/> {d.eta} min</span><div className="row"><b>{money(d.price)}</b>{quantity(d)}</div></div></section>)}</div>
 {!!s.results.length&&<small>Illustrative images</small>}
-<div ref={end}/><footer>{!panel&&error&&<p role="alert">{error}</p>}{busy&&<p role="status">Working…</p>}<button className="mobile primary" onClick={()=>open('Your bag')}>Your bag · {money(s.total)}</button><form className="composer" onSubmit={e=>{e.preventDefault();send(draft)}}><input aria-label="Message Genie" value={draft} onChange={e=>write(e.target.value)} placeholder="Ask Genie for a meal…"/><button aria-label="Send" disabled={busy}><ArrowUp/></button></form></footer></article><aside>{cart}</aside></main>
+<div ref={end}/><footer>{!panel&&error&&<p role="alert">{error}</p>}{busy&&<p role="status">{progress||'Working…'}</p>}<button className="mobile primary" onClick={()=>open('Your bag')}>Your bag · {money(s.total)}</button><form className="composer" onSubmit={e=>{e.preventDefault();send(draft)}}><input aria-label="Message Genie" value={draft} onChange={e=>write(e.target.value)} placeholder="Ask Genie for a meal…"/><button aria-label="Send" disabled={busy}><ArrowUp/></button></form></footer></article><aside>{cart}</aside></main>
 <Dialog.Root open={!!panel} onOpenChange={x=>!x&&open('')}><Dialog.Portal><Dialog.Overlay className="overlay"/><Dialog.Content aria-describedby={undefined} className="sheet"><Dialog.Title className="row">{panel}<Dialog.Close aria-label="Close"><X/></Dialog.Close></Dialog.Title>
 {error&&<p role="alert">{error}</p>}
 {panel==='Your bag'?cart:panel==='Preferences'?<form onSubmit={e=>{e.preventDefault();run('profile',Object.fromEntries(new FormData(e.currentTarget)))}}>
-{Object.entries(p).map(([k,v])=><label key={k}>{k}{['city','diet'].includes(k)?<select name={k} defaultValue={v}>{(k==='diet'?['veg','jain','eggetarian','nonveg']:['Bengaluru','Mumbai','Chennai','Pune','Delhi','Hyderabad']).map(x=><option key={x}>{x}</option>)}</select>:<input name={k} defaultValue={v} type={k==='budget'?'number':'text'}/>}</label>)}<button className="primary">Save preferences</button></form>:s.guest?<form onSubmit={e=>{e.preventDefault();run(((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement).value,Object.fromEntries(new FormData(e.currentTarget)))}}><label>Email<input required type="email" name="email"/></label><label>Password<input required minLength={8} type="password" name="password"/></label><button className="primary" value="login">Sign in</button><button value="signup">Create account</button></form>:<button onClick={()=>run('logout')}>Sign out</button>}
+{Object.entries(p).map(([k,v])=><label key={k}>{k==='allergies'?'Allergies (comma-separated)':k}{['city','diet'].includes(k)?<select name={k} defaultValue={v}>{(k==='diet'?['veg','jain','eggetarian','nonveg']:['Bengaluru','Mumbai','Chennai','Pune','Delhi','Hyderabad']).map(x=><option key={x}>{x}</option>)}</select>:<input name={k} defaultValue={v} type={k==='budget'?'number':'text'}/>}</label>)}<button className="primary">Save preferences</button></form>:s.guest?<form onSubmit={e=>{e.preventDefault();run(((e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement).value,Object.fromEntries(new FormData(e.currentTarget)))}}><label>Email<input required type="email" name="email"/></label><label>Password<input required minLength={8} type="password" name="password"/></label><button className="primary" value="login">Sign in</button><button value="signup">Create account</button></form>:<button onClick={()=>run('logout')}>Sign out</button>}
 </Dialog.Content></Dialog.Portal></Dialog.Root></>}

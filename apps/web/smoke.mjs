@@ -23,6 +23,6 @@ await p.locator('.sheet button').filter({hasText:'Yes, place'}).click()
 await p.locator('.sheet').getByText(/Order ·/).waitFor()
 await snap('tracking')
 await click('Cancel order')
-await p.locator('.sheet').getByText(/CANCELLED/).waitFor()
+await p.locator('.sheet').getByText(/Order · CANCELLED/).waitFor()
 console.log(width,'passed');await p.close()
 }}finally{await b.close()}

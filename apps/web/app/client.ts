@@ -1,17 +1,38 @@
 export type Dish={id:string,name:string,restaurant:string,price:number,eta:number,veg_type:string,spice_level:number,quantity?:number}
-export type State={items:Dish[],results:Dish[],total:number,profile:Record<string,string|number>,messages:string[],trace?:string[],preview?:{confirmation_id:string,total:number,second:boolean,eta:number},order?:{id:string,status:string},history?:{id:string,status:string,total:number}[],mode:string,guest?:boolean}
+export type State={items:Dish[],results:Dish[],total:number,profile:Record<string,string|number>,messages:string[],trace?:string[],preview?:{confirmation_id:string,total:number,second:boolean,eta:number},order?:{id:string,status:string},history?:{id:string,status:string,total:number}[],mode:string,guest?:boolean,pending_count?:number}
 export const initial:State={items:[],results:[],total:0,profile:{city:'Bengaluru',diet:'veg',budget:500,allergies:'',address:''},messages:[],mode:'Prototype'}
-const demo=['Paneer tikka bowl','Masala khichdi','Veg biryani'].map((name,i)=>({name,id:'D000'+(i+1),restaurant:'Chilli Kitchen',price:220+i*25,eta:25,veg_type:'veg',spice_level:i+2}))
-let s=initial
-export async function request(action:string,data:Record<string,unknown>={}):Promise<State>{
-await new Promise(r=>setTimeout(r,180))
-s={...s}
-if(action==='profile')s.profile=data as State['profile']
-if(action==='chat'){s.messages=[...s.messages,String(data.text),'Try these vegetarian bowls under ₹300.'];s.results=demo}
-if(action==='cart'){s.items=s.items.filter(d=>d.id!==data.id);if(data.quantity)s.items.push({...demo.find(d=>d.id===data.id)!,quantity:Number(data.quantity)});s.preview=undefined}
-s.total=s.items.reduce((a,d)=>a+d.price*d.quantity!,0)
-if(action==='preview')s.preview={confirmation_id:'demo',total:s.total,second:false,eta:25}
-if(action==='place'&&s.preview){if(s.total>2000&&!s.preview.second)s.preview.second=true;else {s.order={id:'1',status:'PLACED'};s.items=[];s.preview=undefined;s.total=0}}
-if(action==='cancel')s.order={id:'1',status:'CANCELLED'}
-return s
+export async function request(action:string,data:Record<string,unknown>={},progress?:(v:string)=>void):Promise<State>{
+const routes:Record<string,string>={signup:'auth/signup',login:'auth/login',logout:'auth/logout',guest:'auth/guest',preview:'orders/preview',place:'orders',cancel:'orders/'+data.order_id}
+const method=action==='state'?'GET':action==='cancel'?'DELETE':'POST'
+const res=await fetch('/api/'+(routes[action]||action),{method,headers:{'Content-Type':'application/json','X-Twiggy':'1'},body:method==='POST'?JSON.stringify(data):undefined,cache:'no-store'})
+if(action==='state'&&[401,400].includes(res.status))return request('guest')
+if(action==='chat'&&res.ok&&res.body){
+const reader=res.body.pipeThrough(new TextDecoderStream()).getReader()
+let buffer=''
+while(true){
+const {value,done}=await reader.read()
+if(done)break
+buffer+=value
+const parts=buffer.split('\n\n');buffer=parts.pop()!
+for(const part of parts){
+const event=JSON.parse(part.slice(6))
+if(event.detail)throw Error(event.detail)
+if(event.progress)progress?.(event.progress)
+else return event
+}
+}
+throw Error('Connection interrupted. Refresh to check your bag.')
+}
+const result=await res.json()
+if(!res.ok){
+if(action==='place'&&result.detail?.includes('expired'))throw Error('Preview expired. Edit the bag and review again.')
+if(['cart','preview'].includes(action)){
+if(!data.allow_budget&&result.detail?.startsWith('Over your saved')&&confirm(result.detail))return request(action,{...data,allow_budget:true})
+if(!data.switch&&result.detail?.startsWith('Switch restaurants')&&confirm(result.detail))return request(action,{...data,switch:true})
+}
+throw Error(result.detail||'Please retry.')
+}
+if(action==='logout')return request('guest')
+if(action==='cancel')return request('state')
+return result
 }

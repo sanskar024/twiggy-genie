@@ -71,13 +71,16 @@ def safe(d, p):
     )
 
 
-def dish(i, p):
+def dish(i, p, strict=True):
     rs, ds = catalog()
     check(i in ds, "Unknown dish")
     d = ds[i]
     r = rs[d["restaurant_id"]]
     check(r["city"] == p["city"], "Choose a restaurant in your city.")
-    check(is_open(r, now().time()), "Restaurant closed. Choose another restaurant.")
+    check(
+        not strict or is_open(r, now().time()),
+        "Restaurant closed. Choose another restaurant.",
+    )
     check(safe(d, p), "Diet or allergy conflict. Try another dish.")
     return dict(d, restaurant=r["name"], eta=d["prep_minutes"] + estimate(r, p))
 
@@ -133,8 +136,10 @@ def invalidate(a):
     a.pop("preview", None)
 
 
-def basket(a):
-    items = [dict(dish(i, a["profile"]), quantity=n) for i, n in a["cart"].items()]
+def basket(a, strict=True):
+    items = [
+        dict(dish(i, a["profile"], strict), quantity=n) for i, n in a["cart"].items()
+    ]
     return dict(
         items=items,
         total=sum(d["quantity"] * d["price"] for d in items),
@@ -172,7 +177,14 @@ def execute(c, uid, op, x):
                 a["cart"] = {}
             a["cart"][i] = n
             total = basket(a)["total"]
-            cap = x.get("hard_cap") or a.get("cap")
+            cap = min(
+                (
+                    v
+                    for v in (x.get("hard_cap"), a.get("cap"), a.get("pending_cap"))
+                    if v is not None
+                ),
+                default=None,
+            )
             check(
                 not cap or total <= cap, "Over the hard limit. Choose a cheaper meal."
             )
@@ -186,6 +198,7 @@ def execute(c, uid, op, x):
             a["cart"].pop(i, None)
         if not a["cart"]:
             a.pop("cap", None)
+            a.pop("pending_cap", None)
         invalidate(a)
     elif op == "preview":
         check(
@@ -245,6 +258,7 @@ def execute(c, uid, op, x):
             a["history"].insert(0, oid)
             a["cart"] = {}
             a.pop("cap", None)
+            a.pop("pending_cap", None)
             invalidate(a)
     elif op in ("cancel", "track"):
         oid = x["order_id"]
@@ -261,9 +275,13 @@ def execute(c, uid, op, x):
         put(c, accounts, uid, a)
     history = [summary(get(c, orders, i)) for i in a["history"][:20]]
     return dict(
-        basket(a),
-        profile=p,
-        preview=a.get("preview"),
+        basket(a, False),
+        profile=a["profile"],
+        usage=a.get("usage"),
+        pending_count=a.get("pending_count", 1),
+        preview=a.get("preview")
+        if a.get("preview", {}).get("expires", 0) > time.time()
+        else None,
         history=history,
         order=history[0] if history else None,
         results=a["results"],
