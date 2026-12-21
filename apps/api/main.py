@@ -2,7 +2,9 @@ from fastapi import FastAPI, Request, Response, HTTPException
 from fastapi.responses import JSONResponse
 from .commerce import *
 
-app = FastAPI()
+from .tools import attach, lifespan
+
+app = FastAPI(lifespan=lifespan)
 
 
 @app.exception_handler(ValueError)
@@ -89,3 +91,6 @@ def api(path: str, request: Request, response: Response, body: dict | None = Non
                 for i in dict.fromkeys(d["restaurant_id"] for d in matches)
             ]
         return execute(c, uid, op, x)
+
+
+attach(app)

@@ -1,0 +1,46 @@
+import asyncio, os, httpx
+from mcp import ClientSession
+from mcp.client.streamable_http import streamable_http_client
+
+base = os.getenv("API_URL", "http://127.0.0.1:8137")
+
+
+async def check():
+    token = (
+        httpx.post(
+            base + "/api/eval/token",
+            json=dict(city="Bengaluru", diet="veg", budget=500),
+        )
+        .raise_for_status()
+        .json()["token"]
+    )
+    async with httpx.AsyncClient(headers={"Authorization": "Bearer " + token}) as http:
+        async with (
+            streamable_http_client(base + "/mcp", http_client=http) as (r, w, _),
+            ClientSession(r, w) as s,
+        ):
+            await s.initialize()
+            assert len((await s.list_tools()).tools) == 8
+
+            async def call(name, **args):
+                out = await s.call_tool(name, args)
+                assert not out.isError, out.content
+                print(name, "ok")
+                return out.structuredContent
+
+            d = (await call("search_restaurants"))["results"][0]
+            await call("get_menu", restaurant_id=d["restaurant_id"])
+            await call("add_to_cart", dish_id=d["id"])
+            await call("view_cart")
+            q = (await call("preview_order", address="Demo Road"))["preview"]
+            o = (
+                await call(
+                    "place_order", confirmation_id=q["confirmation_id"], approved=True
+                )
+            )["order"]
+            await call("track_order", order_id=o["id"])
+            await call("cancel_order", order_id=o["id"])
+
+
+if __name__ == "__main__":
+    asyncio.run(check())
