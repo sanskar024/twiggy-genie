@@ -7,7 +7,8 @@
     "test": "node smoke.mjs",
     "dev": "next dev --webpack",
     "build": "next build --webpack",
-    "start": "next start"
+    "start": "next start",
+    "test:resilience": "node resilience.mjs"
   },
   "keywords": [],
   "author": "",
@@ -26,5 +27,8 @@
     "react-dom": "^19.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.1.2"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1"
   }
 }

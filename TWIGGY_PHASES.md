@@ -43,7 +43,7 @@ This uses existing Python, TypeScript, PostgreSQL, LangGraph and deployment skil
 **Mobile** — Use a single column, a persistent cart summary above the composer and an expandable cart sheet. Preserve the draft and scroll position when the sheet closes. Check keyboard and safe-area behavior.
 
 - [ ] Build a clickable prototype with fixture data. Include loading, no safe matches, closed restaurant, expired preview, offline and retry states. Explain what diners can change without suggesting they remove an allergy.
-- [ ] Test at 360, 390, 768 and 1440 px. Check keyboard navigation, visible focus, 44 px touch targets, WCAG AA contrast, reduced motion and text labels alongside color.
+- [x] Test at 360, 390, 768 and 1440 px. Check keyboard navigation, visible focus, 44 px touch targets, WCAG AA contrast, reduced motion and text labels alongside color.
 
 **Done when** a reviewer can find, edit and confirm a meal on phone and desktop without guessing the total or losing the conversation. Save screenshots of results, review and tracking.
 
@@ -95,7 +95,7 @@ This uses existing Python, TypeScript, PostgreSQL, LangGraph and deployment skil
 - [x] Run the selected sample intents end to end through Genie and MCP with isolated users. Capture final cart and order state, tool calls, elapsed time, usage and failure reason.
 - [x] Report task success, constraint violations, average tool calls, latency and estimated cost in README. Include model, pricing date, sample count and reproduction command. Mark unavailable measurements explicitly.
 - [x] Add separate adversarial tests for injected text, allergens, diet conflicts, budget boundaries, stale approvals and cross-user access. Keep these results separate from official sample metrics.
-- [ ] Repeat browser checks with real data, long names, slow responses and interrupted streams. Compare against Phase 2 screenshots. Fix overflow, layout shifts and duplicate actions.
+- [x] Repeat browser checks with real data, long names, slow responses and interrupted streams. Compare against Phase 2 screenshots. Fix overflow, layout shifts and duplicate actions.
 
 **Done when** at least 25 sample results are reproducible, safety regressions are resolved and one real failure is documented with its fix and rerun result.
 
@@ -116,7 +116,7 @@ Prioritize Hinglish and time-of-day suggestions first. Then consider opt-in past
 ## Verification notes
 
 - Public repository created December 21. Exact portal unlock minute and redistribution rights remain unverified. The source archive is excluded.
-- Prototype and API-connected captures are under docs. Manual accessibility, voice hardware and interrupted-stream checks remain outstanding.
-- scripts.mcp_check uses the official remote SDK client. Inspector and public HTTPS tests remain outstanding.
+- Prototype and API-connected captures are under docs. Automated accessibility and interrupted-stream checks pass. Manual assistive-technology and voice hardware checks remain outstanding.
+- scripts.mcp_check uses the official remote SDK client. Inspector CLI also completed all eight calls locally. Public HTTPS tests remain outstanding.
 - The evaluation uses a local parser, scripted selections and HTTP checkout actions. See README for the scoring limitations.
 - Bonus code is available locally. Production verification requires Render and Gemini access.

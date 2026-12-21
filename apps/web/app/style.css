@@ -387,3 +387,21 @@ button:disabled {
   background: #eff6e8;
   margin-top: 16px;
 }
+
+.info,
+.cart,
+.reply,
+.sheet,
+.cards h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.composer input {
+  min-height: 44px;
+}
+.composer input::placeholder {
+  color: #645952;
+  opacity: 1;
+}
+
+label select, label input { min-height: 44px; }

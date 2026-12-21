@@ -34,7 +34,8 @@ export default function Home() {
     try {
       const next = await request(action, data, stream);
       set(next);
-      if (action === "chat") write("");
+      if (action === "chat")
+        write((current) => (current === draft ? "" : current));
       if (action === "features/memory") open("");
       if (["profile", "login", "signup", "logout"].includes(action)) open("");
       if ((next.preview && action !== "state") || action === "place")

@@ -95,3 +95,8 @@ Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani
 - Select **Suggest for now** for Indian local time recommendations. In Preferences enable past orders to rank previously chosen, currently eligible dishes first. Turning this off clears the suggestions and preserves transaction history.
 - Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. Use localhost or HTTPS.
 - Sign in, add a dish and use **Share or join a bag**. Paste the code into another session in the same city. Guests may edit existing quantities, subject to validation and version checks. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
+
+## Repeatable reviewer checks
+
+- From the repository root run `python -m scripts.inspector_check` with Node 24, npx and the activated Python environment. It invokes MCP Inspector CLI 2.20.0 over HTTP, provisions a disposable diner, runs all eight tools, places a simulated order and cancels it. The temporary configuration holds the bearer token and is removed on exit. Use the API_URL environment variable to target a deployed API.
+- From apps/web run `npm run test:resilience` with the web and API servers running during Bengaluru opening hours. This uses Chromium and axe-core at 360, 390, 768 and 1440 px. It checks keyboard focus, the preferences dialog, touch targets, draft preservation, duplicate sends, offline recovery, a deliberately truncated reply stream, long dish names and horizontal overflow. Automated checks cover the landing page, preferences and results. They do not establish full WCAG conformance.
