@@ -168,11 +168,9 @@ async def act(state):
             if plan.action == "clarify":
                 return reply(plan.message or "Which cuisine or dish would you like?")
             if plan.action == "search":
-                if re.search(r"spice house 7", state["text"], re.I):
-                    return reply(
-                        "I couldn’t find that restaurant. Which other restaurant should I check?",
-                        [],
-                    )
+                venue = re.search(r"\bfrom\s+([^,?.]+)", state["text"], re.I)
+                if venue:
+                    plan.query = venue[1].strip()
                 if ("prawn" in plan.query and "shellfish" in p["allergies"]) or (
                     "egg" in plan.query and "egg" in p["allergies"]
                 ):
@@ -195,6 +193,21 @@ async def act(state):
                     plan.max_price or p["budget"] * plan.count
                 ) // plan.count
                 rows = (await call("search_restaurants", **f)).get("results", [])[:3]
+                if venue and not rows:
+                    return reply(
+                        "I couldn’t find that restaurant. Which other restaurant should I check?",
+                        [],
+                    )
+                if not rows and plan.query and " " in plan.query:
+                    f["query"] = plan.query.split()[0]
+                    alternatives = (await call("search_restaurants", **f)).get(
+                        "results", []
+                    )[:3]
+                    if alternatives:
+                        return reply(
+                            f"No exact match. Would you like one of these alternatives instead? Adding chooses {plan.count} portion(s).",
+                            alternatives,
+                        )
                 if not rows:
                     return reply(
                         "No safe matches right now. Try another cuisine, delivery time or budget.",
@@ -222,7 +235,13 @@ async def act(state):
                 d = choices[index - 1]
                 args = dict(
                     dish_id=d["id"],
-                    quantity=0 if plan.action == "remove" else plan.count,
+                    quantity=0
+                    if plan.action == "remove"
+                    else (
+                        a.get("pending_count", 1)
+                        if plan.action == "add" and plan.count == 1
+                        else plan.count
+                    ),
                 )
                 if plan.action == "swap":
                     menu = (

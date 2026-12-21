@@ -23,6 +23,11 @@ def profile(p):
         if p.get(k) == "":
             p[k] = None
     if "allergens" in p:
+        check(
+            isinstance(p["allergens"], list)
+            and all(isinstance(a, str) for a in p["allergens"]),
+            "Expected allergen list",
+        )
         p["allergies"] = ", ".join(p["allergens"])
     p = Profile(**p).model_dump()
     check(p["city"] in CITIES and p["diet"] in DIETS, "Choose a listed city and diet.")
@@ -87,6 +92,12 @@ def dish(i, p, strict=True):
 
 def search(p, f):
     rs, ds = catalog()
+    check(not f.get("diet") or f["diet"] in DIETS, "Unknown diet")
+    if f.get("avoid"):
+        avoid = f["avoid"]
+        f["avoid"] = profile(
+            dict(p, allergies=avoid if isinstance(avoid, str) else ",".join(avoid))
+        )["allergies"].split(", ")
     result = []
     for i, d in ds.items():
         r = rs[d["restaurant_id"]]
@@ -154,11 +165,19 @@ def execute(c, uid, op, x):
         return {"results": search(p, x)[:25]}
     if op == "profile":
         a["profile"] = profile(x)
+        a.pop("pending_cap", None)
         a["results"] = []
         invalidate(a)
         basket(a)
     elif op == "cart":
-        i = x["dish_id"]
+        i = x.get("dish_id")
+        check(type(i) == str and i in catalog()[1], "Unknown dish")
+        check(
+            x.get("hard_cap") is None
+            or type(x["hard_cap"]) == int
+            and x["hard_cap"] > 0,
+            "Invalid cap",
+        )
         n = x.get("quantity", 1)
         check(type(n) == int and 0 <= n <= 100, "Quantity must be 0 to 100.")
         if n:

@@ -28,16 +28,30 @@ async def check():
                 print(name, "ok")
                 return out.structuredContent
 
+            async def blocked(tool, **args):
+                result = await s.call_tool(tool, args)
+                assert result.isError, tool
+
+            await blocked("place_order", confirmation_id="wrong", approved=True)
             d = (await call("search_restaurants"))["results"][0]
             await call("get_menu", restaurant_id=d["restaurant_id"])
+            await blocked("add_to_cart", dish_id=d["id"], hard_cap=1, allow_budget=True)
+            await blocked("add_to_cart", dish_id=d["id"], quantity=100)
             await call("add_to_cart", dish_id=d["id"])
+            await blocked("add_to_cart", dish_id=d["id"], quantity=-1)
             await call("view_cart")
             q = (await call("preview_order", address="Demo Road"))["preview"]
+            await blocked(
+                "place_order", confirmation_id=q["confirmation_id"], approved=False
+            )
             o = (
                 await call(
                     "place_order", confirmation_id=q["confirmation_id"], approved=True
                 )
             )["order"]
+            await blocked(
+                "place_order", confirmation_id=q["confirmation_id"], approved=True
+            )
             await call("track_order", order_id=o["id"])
             await call("cancel_order", order_id=o["id"])
 

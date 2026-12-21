@@ -1,4 +1,5 @@
-from typing import Any
+from .contracts import Cart, Order, Menu, Discovery
+from pydantic import StrictBool, StrictInt
 import os
 from contextlib import asynccontextmanager
 from mcp.server.fastmcp import FastMCP, Context
@@ -57,16 +58,14 @@ def search_restaurants(
     max_spice: int | None = None,
     diet: str = "",
     avoid: list[str] | None = None,
-) -> dict[str, Any]:
+) -> Discovery:
     """Search the profile city for safe open restaurants and matching dishes. Prices in rupees, ETA in minutes."""
     args = {k: v for k, v in locals().items() if k != "ctx" and v is not None}
     return call(ctx, "search", args)
 
 
 @server.tool()
-def get_menu(
-    ctx: Context, restaurant_id: str, max_price: int = 100000
-) -> dict[str, Any]:
+def get_menu(ctx: Context, restaurant_id: str, max_price: int = 100000) -> Menu:
     """Eligible dishes for one restaurant, excluding closed or unsafe items."""
     return call(ctx, "menu", dict(restaurant_id=restaurant_id, max_price=max_price))
 
@@ -75,12 +74,12 @@ def get_menu(
 def add_to_cart(
     ctx: Context,
     dish_id: str,
-    quantity: int = 1,
+    quantity: StrictInt = 1,
     replace_id: str = "",
-    allow_budget: bool = False,
-    switch: bool = False,
+    allow_budget: StrictBool = False,
+    switch: StrictBool = False,
     hard_cap: int | None = None,
-) -> dict[str, Any]:
+) -> Cart:
     """Set absolute quantity, zero removes. replace_id swaps atomically. Require user consent before switch or allow_budget."""
     return call(
         ctx,
@@ -97,15 +96,15 @@ def add_to_cart(
 
 
 @server.tool()
-def view_cart(ctx: Context) -> dict[str, Any]:
+def view_cart(ctx: Context) -> Cart:
     """Read current cart, version, total and active quote."""
     return call(ctx, "state", {})
 
 
 @server.tool()
 def preview_order(
-    ctx: Context, address: str = "", allow_budget: bool = False
-) -> dict[str, Any]:
+    ctx: Context, address: str = "", allow_budget: StrictBool = False
+) -> Cart:
     """Review the exact quote. Supply a delivery address if missing. Expires after five minutes."""
     if address:
         token = ctx.request_context.request.headers["authorization"][7:]
@@ -119,8 +118,8 @@ def preview_order(
 
 @server.tool()
 def place_order(
-    ctx: Context, confirmation_id: str, approved: bool, second: bool = False
-) -> dict[str, Any]:
+    ctx: Context, confirmation_id: str, approved: StrictBool, second: StrictBool = False
+) -> Cart:
     """Only after explicit approval. If preview.second is true ask again before resubmitting same ID with second=true."""
     return call(
         ctx,
@@ -130,13 +129,13 @@ def place_order(
 
 
 @server.tool()
-def track_order(ctx: Context, order_id: str) -> dict[str, Any]:
+def track_order(ctx: Context, order_id: str) -> Order:
     """Get current order status."""
     return call(ctx, "track", dict(order_id=order_id))
 
 
 @server.tool()
-def cancel_order(ctx: Context, order_id: str) -> dict[str, Any]:
+def cancel_order(ctx: Context, order_id: str) -> Order:
     """Cancel a placed or accepted order."""
     return call(ctx, "cancel", dict(order_id=order_id))
 
