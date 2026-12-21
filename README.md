@@ -1,6 +1,55 @@
 # Twiggy Genie
 
-A conversational meal ordering project for India AI Open. This first milestone validates the menu and tests the scoring rules before agent tuning. See [the roadmap](TWIGGY_PHASES.md) for subsequent milestones.
+Find a meal, edit it in conversation and approve the exact total. The browser and external MCP clients use the same commerce rules. All deliveries are simulated.
+
+[Architecture](ARCHITECTURE.md) · [Roadmap](TWIGGY_PHASES.md) · [Mobile results](docs/live-390-results.png) · [Desktop checkout](docs/live-1440-review.png)
+
+## Run locally
+
+With Docker Compose installed, copy .env.example to .env and run `docker compose up --build`. Visit http://localhost:3000 and check http://127.0.0.1:8137/health. The API downloads the pinned dataset on startup and seeds PostgreSQL. No key is required for local deterministic mode. Set GEMINI_API_KEY to enable Gemini and select an available model with GEMINI_MODEL. The model receives chat text, so use fictional diner details.
+
+For native development use Python 3.12, Node 24, and PostgreSQL 16. Set DATABASE_URL to a dedicated database. Run each server in its own terminal.
+
+```sh
+python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python -m apps.api.store
+TEST_DB=1 python -m pytest -q
+uvicorn apps.api.main:app --port 8137
+# Second terminal
+cd apps/web
+npm ci
+npm run dev
+```
+
+## Verify with an external client
+
+Run `python -m scripts.mcp_check` from the activated environment. Set API_URL to the API origin for hosted checks. Use a time when restaurants are open in India. For manual verification start `npx @modelcontextprotocol/inspector` and select Streamable HTTP with the API origin followed by /mcp. Obtain a fresh token:
+
+```sh
+curl -sS http://127.0.0.1:8137/api/eval/token -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanuts"],"city":"Bengaluru","budget":500}'
+```
+
+Set the Authorization header to Bearer followed by a space and the returned token. Keep tokens and confirmation IDs out of screenshots.
+
+1. Call search_restaurants, then get_menu with a returned restaurant_id.
+2. Use add_to_cart with dish_id and absolute quantity. Zero removes a line. Use replace_id for a swap. Obtain separate consent for switch or allow_budget. hard_cap is a binding rupee limit.
+3. Call view_cart, then preview_order with an address. Show quantities, delivery address, ETA and total. No fees apply.
+4. After explicit approval call place_order with confirmation_id and approved=true. Above ₹2,000 display the second prompt and wait for a new approval. Repeat using the same ID with second=true. Previews expire in five minutes.
+5. Call track_order and cancel_order with order_id. Cancellation ends at PREPARING.
+
+## Browser walkthrough
+
+From apps/web run `LIVE=1 npm test` against both running services. Set CHROME to a Chromium executable when it is outside /usr/bin/chromium. Check preferences, enter a delivery address, ask for spicy veg under ₹300, select an item and try “make it two”. The hard cap still applies. Try a less spicy swap, inspect the tool trace, then review and approve. Demonstrate a blocked allergy conflict through MCP and show the documented evaluation failure below.
+
+## Render deployment
+
+Use render.yaml as a Blueprint. Verify availability in the selected workspace and accept only free plans. Supply GEMINI_API_KEY as a secret and API_URL as the actual public HTTPS API origin for the web proxy. Confirm the generated hostname in Render and update API_URL before testing. Redeploy manually after subsequent pushes. Check /health, /mcp and browser streaming. No hosted URL has been verified yet.
+
+[Free Render PostgreSQL](https://render.com/docs/free) expires after 30 days, allows one free database per workspace and has no managed backups. Free web services can sleep. Do not store important data here.
 
 ## Reproduce Phase 1
 
