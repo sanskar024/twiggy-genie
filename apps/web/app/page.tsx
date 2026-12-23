@@ -1164,8 +1164,8 @@ export default function App() {
             <button
               className="flex min-h-11 min-w-0 items-center gap-1.5 rounded-lg px-1 text-left text-ink hover:bg-ivory sm:gap-2 sm:px-2"
               onClick={(event) => openPrefs("address", event.currentTarget)}
-              aria-label={`Delivering to ${area}. Change delivery location`}
             >
+              <span className="sr-only">Change delivery location</span>
               <MapPin size={17} className="shrink-0 text-chilli" />
               <span className="min-w-0">
                 <span className="hidden text-xs font-medium leading-tight text-muted sm:block">
