@@ -136,6 +136,22 @@ def search(p, f):
     return sorted(result, key=lambda d: -d["rating"])
 
 
+def favourites(p):
+    """Choose distinct dishes for the opening cards from the eligible menu."""
+    menu = search(p, {})
+    picks = {}
+    for term in ("chilli paneer", "paneer butter", "dal ", ""):
+        for row in menu:
+            name = row["name"].split(" (")[0].lower()
+            if name not in picks and name.startswith(term):
+                picks[name] = row
+                if len(picks) == 3:
+                    return list(picks.values())
+                if term:
+                    break
+    return list(picks.values())
+
+
 def status(o):
     if o.get("cancelled"):
         return "CANCELLED"
@@ -299,7 +315,13 @@ def execute(c, uid, op, x):
         return summary(o)
     elif op != "state":
         raise ValueError("Unknown operation")
-    if op != "state":
+    # Keep the displayed order available for conversational edits like “add first”.
+    if not a["messages"] and (op == "profile" or not a.get("welcomed")):
+        a["results"] = favourites(a["profile"])
+        a["welcomed"] = True
+        a["pending_count"] = 1
+        put(c, accounts, uid, a)
+    elif op != "state":
         put(c, accounts, uid, a)
     history = [summary(get(c, orders, i)) for i in a["history"][:20]]
     return dict(

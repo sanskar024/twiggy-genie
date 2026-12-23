@@ -169,3 +169,14 @@ class Commerce(unittest.TestCase):
         self.assertTrue(safe(egg, p))
         self.assertFalse(safe(egg, dict(p, allergies="egg")))
         self.assertFalse(safe(dict(egg, veg_type="nonveg"), p))
+
+    def test_welcome_respects_preferences(self):
+        first = self.do("state")
+        self.assertEqual(len(first["results"]), 3)
+        self.assertFalse(first["items"])
+        updated = self.do("profile", allergies="dairy", budget=300)
+        self.assertTrue(updated["results"])
+        for item in updated["results"]:
+            self.assertNotIn("dairy", item["allergens"])
+            self.assertLessEqual(item["price"], 300)
+        self.assertEqual(self.do("profile", budget=1)["results"], [])

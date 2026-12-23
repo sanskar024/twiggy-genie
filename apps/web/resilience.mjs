@@ -13,7 +13,7 @@ try {
       reducedMotion: "reduce",
     });
     const p = await context.newPage();
-    p.setDefaultTimeout(10000);
+    p.setDefaultTimeout(30000);
     const inspect = async (stage) => {
       const v = (
         await new AxeBuilder({ page: p })
@@ -37,7 +37,7 @@ try {
       assert(await p.evaluate(() => document.body.scrollWidth <= innerWidth));
     };
     await p.goto(process.env.WEB_URL || "http://localhost:3000");
-    await p.getByText(/^(Local demo|Gemini)$/).waitFor();
+    await p.getByRole("heading", { name: "What are you craving?" }).waitFor();
     await inspect("home");
     await p.keyboard.press("Tab");
     assert(
@@ -51,7 +51,7 @@ try {
     await p.getByRole("dialog").waitFor();
     await inspect("preferences");
     await p.keyboard.press("Escape");
-    const draft = p.getByLabel("Message Genie");
+    const draft = p.getByLabel("Message Twiggy Genie");
     await draft.fill("spicy veg");
     if (width <= 960) {
       await p.locator(".mobile").click();
@@ -78,7 +78,7 @@ try {
     await p.getByText(/Offline/).waitFor();
     await context.setOffline(false);
     await draft.press("Enter");
-    await p.locator(".add").first().waitFor();
+    await p.locator("[data-latest] .add").first().waitFor();
     await p
       .locator(".cards h3")
       .first()

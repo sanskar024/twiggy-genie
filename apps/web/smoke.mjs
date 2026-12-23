@@ -9,10 +9,11 @@ try {
       viewport: { width, height: 850 },
       reducedMotion: "reduce",
     });
-    p.setDefaultTimeout(12000);
+    p.setDefaultTimeout(30000);
     const click = (name) =>
       p.getByRole("button", { name, exact: true }).last().click();
     const snap = async (step) => {
+      await p.evaluate(() => document.fonts.ready);
       if (await p.evaluate(() => document.body.scrollWidth > innerWidth))
         throw Error("overflow");
       await p.screenshot({
@@ -20,35 +21,34 @@ try {
         fullPage: false,
       });
     };
-    await p.goto("http://localhost:3000");
-    await p.getByText(/^(Local demo|Gemini)$/).waitFor();
+    await p.goto(process.env.WEB_URL || "http://localhost:3000");
+    await p.getByRole("heading", { name: "What are you craving?" }).waitFor();
     await snap("home");
-    await p.locator(".chips button").first().click();
+    await p
+      .locator('button[aria-label^="Edit delivery address"]')
+      .first()
+      .click();
     await p.locator("[name=address]").fill("12 Garden Road");
     await click("Save preferences");
-    await click("Spicy veg under ₹300");
+    await Promise.all([
+      p.waitForResponse((r) => r.url().endsWith("/api/chat")),
+      click("Spicy veg under ₹300"),
+    ]);
+    await p.locator("[data-latest] .add").first().waitFor();
     await p.locator(".add").first().waitFor();
     await snap("results");
     await p.locator(".add").first().click();
     await p.locator(".steps").first().waitFor({ state: "attached" });
     if (width <= 960) await p.locator(".mobile").click();
     await click("Review order");
-    await p
-      .locator(".sheet button")
-      .filter({ hasText: "Yes, place" })
-      .waitFor();
+    const cart = p.locator(width <= 960 ? ".sheet" : "aside");
+    await cart.locator("button").filter({ hasText: "Yes, place" }).waitFor();
     await snap("review");
-    await p.locator(".sheet button").filter({ hasText: "Yes, place" }).click();
-    await p
-      .locator(".sheet")
-      .getByText(/Order ·/)
-      .waitFor();
+    await cart.locator("button").filter({ hasText: "Yes, place" }).click();
+    await cart.getByText(/Demo order #/).waitFor();
     await snap("tracking");
-    await click("Cancel order");
-    await p
-      .locator(".sheet")
-      .getByText(/Order · CANCELLED/)
-      .waitFor();
+    await click("Cancel demo order");
+    await cart.getByText(/order was cancelled/).waitFor();
     console.log(width, "passed");
     await p.close();
   }

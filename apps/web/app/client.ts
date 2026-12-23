@@ -6,6 +6,7 @@ export type Dish = {
   eta: number;
   veg_type: string;
   spice_level: number;
+  allergens: string[] | null;
   quantity?: number;
 };
 export type State = {
@@ -17,11 +18,12 @@ export type State = {
   trace?: string[];
   preview?: {
     confirmation_id: string;
+    expires: number;
     total: number;
     second: boolean;
     eta: number;
   };
-  order?: { id: string; status: string };
+  order?: { id: string; status: string; total: number };
   history?: { id: string; status: string; total: number }[];
   mode: string;
   remember?: boolean;

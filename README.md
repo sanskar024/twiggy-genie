@@ -2,7 +2,7 @@
 
 Find a meal, edit it in conversation and approve the exact total. The browser and external MCP clients use the same commerce rules. All deliveries are simulated.
 
-[Architecture](ARCHITECTURE.md) · [Roadmap](TWIGGY_PHASES.md) · [Mobile results](docs/live-390-results.png) · [Desktop checkout](docs/live-1440-review.png)
+[Architecture](ARCHITECTURE.md) · [Roadmap](TWIGGY_PHASES.md) · [Desktop home](docs/live-1440-home.png) · [Mobile results](docs/live-390-results.png) · [Desktop checkout](docs/live-1440-review.png)
 
 ## Run locally
 
@@ -43,7 +43,7 @@ Set the Authorization header to Bearer followed by a space and the returned toke
 
 ## Browser walkthrough
 
-From apps/web run `LIVE=1 npm test` against both running services. Set CHROME to a Chromium executable when it is outside /usr/bin/chromium. Check preferences, enter a delivery address, ask for spicy veg under ₹300, select an item and try “make it two”. The hard cap still applies. Try a less spicy swap, inspect the tool trace, then review and approve. Demonstrate a blocked allergy conflict through MCP and show the documented evaluation failure below.
+From apps/web run `npm test` against both running services. Set CHROME to a Chromium executable when it is outside /usr/bin/chromium. Check preferences, enter a delivery address, ask for spicy veg under ₹300, select an item and try “make it two”. The hard cap still applies. Try a less spicy swap, inspect the tool trace, then review and approve. Demonstrate a blocked allergy conflict through MCP and show the documented evaluation failure below.
 
 ## Render deployment
 
@@ -92,9 +92,9 @@ Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani
 ## Bonus walkthrough
 
 - Try “teekha veg dikhao”, “add first”, “make it two” and “swap for less spicy”. Run `python -m scripts.journey` in local mode during Bengaluru opening hours to exercise a complete edit sequence, decline a preview and restore an authenticated session.
-- Select **Suggest for now** for Indian local time recommendations. In Preferences enable past orders to rank previously chosen, currently eligible dishes first. Turning this off clears the suggestions and preserves transaction history.
+- Select **Suggest for now** for Indian local time recommendations. From the profile menu select **Use past orders for suggestions** to rank previously chosen, currently eligible dishes first. Turning this off clears the suggestions and preserves transaction history.
 - Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. Use localhost or HTTPS.
-- Sign in, add a dish and use **Share or join a bag**. Paste the code into another session in the same city. Guests may edit existing quantities, subject to validation and version checks. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
+- Sign in, add a dish and use **Share cart** in the profile menu. Paste the code into another session in the same city. Guests may edit existing quantities, subject to validation and version checks. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
 
 ## Repeatable reviewer checks
 
