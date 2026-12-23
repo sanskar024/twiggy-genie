@@ -232,3 +232,47 @@ class Commerce(unittest.TestCase):
         updated = self.do("state")
         self.assertIsNone(updated["preview"])
         self.assertIn("dairy", updated["rules"]["avoid"])
+
+    def test_category_memory_and_full_menu(self):
+        from apps.api.commerce import previous_match
+
+        sweets = search(self.p, {"cuisine": "Desserts"})
+        dessert = next(row for row in reversed(sweets) if "dairy" in row["allergens"])
+
+        def match(uid, rows=sweets):
+            with engine.begin() as c:
+                return previous_match(c, get(c, accounts, uid), rows)
+
+        def buy(d):
+            state = self.do("cart", dish_id=d["id"])
+            self.assertEqual(state["menu_name"], d["restaurant"])
+            self.assertEqual(
+                state["results"],
+                search(
+                    self.p, {"restaurant_id": d["restaurant_id"], "max_price": 100000}
+                ),
+            )
+            q = self.do("preview")["preview"]
+            return self.do(
+                "place", approved=True, confirmation_id=q["confirmation_id"]
+            )["order"]["id"]
+
+        self.assertIsNone(match(self.u))
+        buy(dessert)
+        self.assertEqual(match(self.u), dessert["id"])
+        self.assertIsNone(match(self.v))
+        self.assertIsNone(match(self.u, search(self.p, {"cuisine": "Chinese"})))
+        self.assertIsNone(
+            match(
+                self.u, search(dict(self.p, allergies="dairy"), {"cuisine": "Desserts"})
+            )
+        )
+        latest = buy(sweets[0])
+        self.assertEqual(match(self.u), sweets[0]["id"])
+        self.do("cancel", order_id=latest)
+        self.assertEqual(match(self.u), dessert["id"])
+        with engine.begin() as c:
+            a = get(c, accounts, self.u, True)
+            a["remember"] = False
+            put(c, accounts, self.u, a)
+        self.assertIsNone(match(self.u))

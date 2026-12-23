@@ -182,6 +182,23 @@ def search(p, f):
     return sorted(result, key=lambda d: -d["rating"])
 
 
+def previous_match(c, a, rows):
+    """Find the latest non-cancelled purchase that is still eligible today."""
+    if not a.get("remember", True) or not rows:
+        return None
+    eligible = {d["id"] for d in rows}
+    for start in range(0, len(a["history"]), 25):
+        ids = a["history"][start : start + 25]
+        batch = dict(c.execute(select(orders).where(orders.c.id.in_(ids))).all())
+        for oid in ids:
+            order = batch.get(oid)
+            if order and not order.get("cancelled"):
+                for line in order["items"]:
+                    if line["id"] in eligible:
+                        return line["id"]
+    return None
+
+
 def favourites(p):
     """Choose distinct dishes for the opening cards from the eligible menu."""
     menu = search(p, {})
@@ -238,6 +255,9 @@ def execute(c, uid, op, x):
     p = effective(a)
     if op in ("search", "menu"):
         return {"results": search(p, x)[:25]}
+    if op in ("profile", "reset_constraints", "cart", "place"):
+        a.pop("reorder_id", None)
+        a.pop("menu_name", None)
     if op == "profile":
         a["profile"] = profile({**a["profile"], **x})
         a["results"] = []
@@ -301,6 +321,12 @@ def execute(c, uid, op, x):
                 a["cap"] = cap
         else:
             a["cart"].pop(i, None)
+        if a["cart"]:
+            rid = catalog()[1][next(iter(a["cart"]))]["restaurant_id"]
+            a["menu_name"] = catalog()[0][rid]["name"]
+            a["results"] = search(p, {"restaurant_id": rid, "max_price": 100000})
+            a["pending_count"] = 1
+            a["welcomed"] = True
         if not a["cart"]:
             a.pop("cap", None)
             a.pop("pending_cap", None)
@@ -394,7 +420,9 @@ def execute(c, uid, op, x):
         basket(a, False),
         profile=a["profile"],
         rules=a.get("rules", {}),
-        remember=a.get("remember", False),
+        remember=a.get("remember", True),
+        reorder_id=a.get("reorder_id"),
+        menu_name=a.get("menu_name"),
         usage=a.get("usage"),
         fallback=a.get("fallback", False),
         pending_count=a.get("pending_count", 1),

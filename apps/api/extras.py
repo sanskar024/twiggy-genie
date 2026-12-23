@@ -34,7 +34,9 @@ def suggest(c, a):
     )
     options = search(p, {})
     ids = set()
-    if a.get("remember"):
+    a.pop("reorder_id", None)
+    a.pop("menu_name", None)
+    if a.get("remember", True):
         for oid in a["history"][:10]:
             o = get(c, orders, oid)
             if not o.get("cancelled"):
@@ -108,6 +110,8 @@ def install(app, bearer):
             if feature == "memory":
                 a["remember"] = body.get("enabled") is True
                 if not a["remember"]:
-                    a["results"] = []
+                    a.pop("reorder_id", None)
+                    if not a.get("menu_name"):
+                        a["results"] = []
             put(c, accounts, uid, a)
             return execute(c, uid, "state", {})

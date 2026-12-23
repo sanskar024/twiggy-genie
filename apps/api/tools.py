@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import StrictBool, StrictInt
 
-from .commerce import catalog, effective, execute, search
+from .commerce import catalog, effective, execute, previous_match, search
 from .store import accounts, engine, get, identify
 from .contracts import Cart, Discovery, Menu, Order
 
@@ -32,14 +32,19 @@ def call(ctx, op, x):
     with engine.begin() as c:
         uid = identify(c, token)
         if op == "search":
-            rows = search(effective(get(c, accounts, uid)), x)
+            a = get(c, accounts, uid)
+            rows = search(effective(a), x)
+            repeat = previous_match(c, a, rows) if x.get("personalize") else None
+            if repeat:
+                rows.sort(key=lambda d: d["id"] != repeat)
             rs = catalog()[0]
             return {
                 "restaurants": [
                     {k: rs[i][k] for k in ("id", "name", "cuisine", "rating", "city")}
                     for i in dict.fromkeys(d["restaurant_id"] for d in rows)
                 ],
-                "results": rows[:6],
+                "results": rows if x.get("all_matches") else rows[:6],
+                "reorder_id": repeat,
             }
         result = execute(c, uid, op, x)
         return {
@@ -61,6 +66,8 @@ def search_restaurants(
     max_spice: int | None = None,
     diet: str = "",
     avoid: list[str] | None = None,
+    all_matches: bool = False,
+    personalize: bool = False,
 ) -> Discovery:
     """Search the profile city for safe open restaurants and matching dishes. Prices in rupees, ETA in minutes."""
     args = {k: v for k, v in locals().items() if k != "ctx" and v is not None}

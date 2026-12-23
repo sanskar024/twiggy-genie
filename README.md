@@ -47,7 +47,13 @@ From apps/web run `npm test` against both running services. Set CHROME to a Chro
 
 ### Ordering safeguards
 
-Genie carries dietary restrictions, allergens, maximum delivery time and hard totals through follow-up edits. Review the active limits above the conversation. Empty the cart and choose **Reset** to clear order-specific limits. Saved profile restrictions still apply. A typed “yes” directs the diner to the approval button for the current quote. Run `python -m scripts.journey` to verify multi-turn edits including the no-dairy swap regression.
+Genie carries dietary restrictions, allergens, maximum delivery time and hard totals through follow-up edits. Review the active limits above the conversation. Empty the cart and choose **Reset** to clear order-specific limits. Saved profile restrictions still apply. During checkout, a typed “yes” directs the diner to the approval button for the current quote. Run `python -m scripts.journey` to verify multi-turn edits including the no-dairy swap regression.
+
+### Repeat a favourite or build a meal
+
+Ask “I want something sweet” or “kuch meetha”. Genie looks for the most recent eligible item from a non-cancelled order in that category. **Add again** or “yes” adds the suggested dish at its current price. **No thanks** leaves the cart unchanged. Other available matches appear underneath. When a dish enters your cart, the conversation shows that restaurant’s menu filtered for your diet, allergies, delivery limits and hard cap. Checkout still requires a separate approval.
+
+Run `python -m scripts.reorder` against the local demo while Bengaluru dessert restaurants are open. This creates a disposable diner, places one simulated order and verifies the menu, decline, repeat and history opt-out.
 
 ## Render deployment
 
@@ -96,7 +102,7 @@ Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani
 ## Bonus walkthrough
 
 - Try “teekha veg dikhao”, “add first”, “make it two” and “swap for less spicy”. Run `python -m scripts.journey` in local mode during Bengaluru opening hours to exercise a complete edit sequence, decline a preview and restore an authenticated session.
-- Select **Suggest for now** for Indian local time recommendations. From the profile menu select **Use past orders for suggestions** to rank previously chosen, currently eligible dishes first. Turning this off clears the suggestions and preserves transaction history.
+- Select **Suggest for now** for Indian local time recommendations. History suggestions are on by default. Select **Stop using past orders** in the profile menu to opt out without deleting your history.
 - Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. Use localhost or HTTPS.
 - Sign in, add a dish and use **Share cart** in the profile menu. Paste the code into another session in the same city. Guests may edit existing quantities, subject to validation and version checks. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
 

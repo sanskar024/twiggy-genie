@@ -11,7 +11,10 @@ export type Dish = {
 };
 export type State = {
   items: Dish[];
+  version?: number;
   results: Dish[];
+  reorder_id?: string | null;
+  menu_name?: string | null;
   total: number;
   profile: Record<string, string | number>;
   messages: string[];

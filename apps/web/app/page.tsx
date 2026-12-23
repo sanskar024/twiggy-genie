@@ -289,13 +289,13 @@ function DishCard({
   dish,
   qty,
   onChange,
-  allowed,
+  repeat,
   locked,
 }: {
   dish: Dish;
   qty: number;
   onChange: (n: number) => void;
-  allowed: boolean;
+  repeat?: boolean;
   locked: boolean;
 }) {
   const actions = useRef<HTMLDivElement>(null);
@@ -315,8 +315,18 @@ function DishCard({
   };
   return (
     <article className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-line bg-paper shadow-card">
-      <div className="relative h-[142px] bg-peach sm:h-[105px] xl:h-[116px]">
-        <Photo key={dish.id} dish={dish} />
+      <div
+        className={
+          dish.image
+            ? "relative h-[142px] bg-peach sm:h-[105px] xl:h-[116px]"
+            : "relative flex min-h-11 items-center bg-parchment px-3.5 text-chilli"
+        }
+      >
+        {dish.image ? (
+          <Photo key={dish.id} dish={dish} />
+        ) : (
+          <CookingPot size={19} aria-hidden="true" />
+        )}
         <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-md bg-paper px-2 py-1 text-xs font-bold text-leaf shadow-sm">
           <span className="grid size-3 place-items-center rounded-[2px] border border-leaf">
             <span className="size-1.5 rounded-full bg-leaf" />
@@ -360,9 +370,7 @@ function DishCard({
           <span className="text-xl font-bold tracking-[-0.035em] text-mahogany">
             {rupees(dish.price)}
           </span>
-          {!allowed ? (
-            <span className="text-sm font-bold text-muted">Not a match</span>
-          ) : qty > 0 ? (
+          {qty > 0 ? (
             <Stepper
               dish={dish}
               quantity={qty}
@@ -374,11 +382,11 @@ function DishCard({
               type="button"
               onClick={() => change(1)}
               disabled={locked}
-              aria-label={`Add ${dish.name}`}
+              aria-label={`${repeat ? "Add again" : "Add"} ${dish.name}`}
               className="add inline-flex min-h-11 items-center gap-1 rounded-lg border border-trim bg-parchment px-3 text-sm font-bold text-chilli hover:bg-peach disabled:text-muted"
             >
               <Plus size={15} />
-              Add
+              {repeat ? "Add again" : "Add"}
             </button>
           )}
         </div>
@@ -925,7 +933,16 @@ export default function App() {
         const row = next.items.find((d) => d.quantity !== cart[d.id]);
         if (row) setChanged(row.id + ":" + Date.now());
       }
-      if ((next.preview && action !== "state") || action === "place") {
+      if (
+        (next.preview &&
+          action !== "state" &&
+          !(
+            action === "chat" &&
+            next.menu_name &&
+            next.version !== state.version
+          )) ||
+        action === "place"
+      ) {
         cartFocus.current = true;
         if (!matchMedia("(min-width: 1024px)").matches) setSheet(true);
       }
@@ -982,7 +999,7 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (!messages.length && !loading) return;
+    if (!messages.length && !loading && !state.menu_name) return;
     const container = scroller.current;
     const current = container?.querySelector<HTMLElement>("[data-latest]");
     if (!container || !current) return;
@@ -995,7 +1012,7 @@ export default function App() {
         ? "instant"
         : "smooth",
     });
-  }, [state.messages.length, loading]);
+  }, [state.messages.length, loading, state.menu_name]);
 
   useEffect(() => {
     if (mode !== "review" || !expiry || pending) return;
@@ -1103,6 +1120,24 @@ export default function App() {
         </div>
       );
     const results = message.results ?? [];
+    const repeat = results.find((d) => d.id === state.reorder_id);
+    const others = results.filter((d) => d.id !== state.reorder_id);
+    const menu = results.length ? state.menu_name : null;
+    const card = (dish: Dish) => (
+      <DishCard
+        key={dish.id}
+        dish={dish}
+        repeat={dish.id === repeat?.id}
+        qty={cart[dish.id] || 0}
+        onChange={(n) =>
+          change(
+            dish.id,
+            !cart[dish.id] && n === 1 ? state.pending_count || 1 : n,
+          )
+        }
+        locked={pending}
+      />
+    );
     return (
       <section
         key={message.id}
@@ -1117,35 +1152,69 @@ export default function App() {
           <div className="min-w-0">
             <p className="text-sm font-bold">Twiggy Genie</p>
             <p className="mt-0.5 break-words text-sm leading-relaxed text-muted">
-              {message.text}
+              {menu &&
+              (message.id === 0 ||
+                message.text.startsWith("You ordered") ||
+                message.text.startsWith("These match"))
+                ? "You can add more dishes from the same restaurant."
+                : message.text}
             </p>
           </div>
         </div>
-        {!!results.length && (
-          <div className="cards grid grid-cols-1 gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))]">
-            {results.map((dish) => (
-              <DishCard
-                key={dish.id}
-                dish={dish}
-                qty={cart[dish.id] || 0}
-                onChange={(n) =>
-                  change(
-                    dish.id,
-                    !cart[dish.id] && n === 1 ? state.pending_count || 1 : n,
-                  )
-                }
-                allowed
-                locked={pending}
-              />
-            ))}
-          </div>
+        {!!message.tools?.length && <ToolDetails tools={message.tools} />}
+        {repeat && (
+          <section
+            aria-label="Order again"
+            className="mb-5 mt-3 rounded-2xl border border-trim bg-parchment p-3"
+          >
+            <h2 className="mb-2 flex items-center gap-2 font-display text-xl font-semibold text-mahogany">
+              <RotateCcw size={17} />
+              Order again
+            </h2>
+            <div className="cards grid gap-3 sm:grid-cols-2">
+              {card(repeat)}
+              <div className="flex flex-col items-start justify-center gap-2 text-sm text-muted sm:p-3">
+                <p>
+                  Say “yes” to add it to your cart. You’ll review the total
+                  before placing the order.
+                </p>
+                <button
+                  className={secondary}
+                  disabled={pending}
+                  onClick={() => send("No thanks")}
+                >
+                  No thanks
+                </button>
+              </div>
+            </div>
+          </section>
+        )}
+        {!!others.length && (
+          <>
+            {(menu || repeat || others.length > 3) && (
+              <div className="mb-3 mt-4 flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="font-display text-xl font-semibold text-mahogany">
+                  {menu
+                    ? `Menu from ${menu}`
+                    : repeat
+                      ? "Other options"
+                      : "Available now"}
+                </h2>
+                <span className="text-sm text-muted">
+                  {others.length} {others.length === 1 ? "dish" : "dishes"}
+                </span>
+              </div>
+            )}
+            <div className="cards grid grid-cols-1 gap-3 sm:grid-cols-[repeat(3,minmax(0,1fr))]">
+              {others.map(card)}
+            </div>
+          </>
         )}
         {!!results.length && (
           <p className="mt-2 text-xs text-muted">
             Illustrative photos · Check allergens before ordering.
           </p>
         )}
-        {!!message.tools?.length && <ToolDetails tools={message.tools} />}
       </section>
     );
   }
@@ -1359,7 +1428,8 @@ export default function App() {
               aria-relevant="additions"
               className="grid gap-4"
             >
-              {!messages.length && renderMessage(welcome, false)}
+              {!messages.length &&
+                renderMessage(welcome, !!state.menu_name && !loading)}
               {messages.map((message, index) =>
                 renderMessage(
                   message,

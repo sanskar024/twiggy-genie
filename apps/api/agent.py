@@ -115,8 +115,34 @@ def local(text):
         if name in t:
             p.query = name
             break
-    if "dessert" in t:
+    for name in (
+        "gulab jamun",
+        "rasmalai",
+        "chikki",
+        "brownie",
+        "custard",
+        "noodles",
+        "paratha",
+        "pav bhaji",
+        "sambar",
+        "thali",
+        "khichdi",
+        "chaat",
+    ):
+        if name in t:
+            p.query = name
+            break
+    if re.search(r"\b(sweets?|desserts?|meetha|mitha|mithai)\b", t):
         p.cuisine = "Desserts"
+    for cuisine in (
+        "south indian",
+        "north indian",
+        "street food",
+        "seafood",
+        "healthy",
+    ):
+        if cuisine in t:
+            p.cuisine = cuisine
     if "chinese" in t:
         p.cuisine = "Chinese"
     if re.search(r"\b(?:nuts?|nut-free)\b", t) and re.search(
@@ -134,6 +160,12 @@ def local(text):
 
 async def parse(state):
     text = state["text"]
+    if state.get("account", {}).get("reorder_id") and re.fullmatch(
+        r"(yes|yes please|haan|reorder|reorder it|yes,? reorder it|same again|add it)[.! ]*",
+        text.strip(),
+        re.I,
+    ):
+        return {**state, "plan": Plan(action="add", position=1)}
     if not os.getenv("GEMINI_API_KEY"):
         return {**state, "plan": local(text)}
     from google import genai
@@ -218,6 +250,18 @@ async def act(state):
 
     # Literal restrictions survive model omissions, edits and provider fallback.
     literal = local(state["text"])
+    if (
+        literal.cuisine
+        and literal.action == "search"
+        and plan.action in ("search", "clarify")
+    ):
+        plan.action = "search"
+        plan.cuisine = literal.cuisine
+        if (
+            literal.cuisine == "Desserts"
+            or plan.query.lower() == literal.cuisine.lower()
+        ):
+            plan.query = literal.query
     aliases = {
         "peanuts": "peanut",
         "tree nuts": "tree_nut",
@@ -317,7 +361,27 @@ async def act(state):
                 f["max_price"] = (
                     plan.max_price or p["budget"] * plan.count
                 ) // plan.count
-                rows = (await call("search_restaurants", **f)).get("results", [])[:3]
+                category = (
+                    bool(plan.cuisine or plan.query or plan.min_spice) and not venue
+                )
+                found = await call(
+                    "search_restaurants",
+                    **f,
+                    all_matches=category,
+                    personalize=category,
+                )
+                rows = found.get("results", [])
+                if not category:
+                    rows = rows[:3]
+                if rows and found.get("reorder_id") == rows[0]["id"]:
+                    d = rows[0]
+                    return {
+                        **reply(
+                            f"You ordered {d['name']} from {d['restaurant']} before. Would you like to add it again for ₹{d['price']} each?",
+                            rows,
+                        ),
+                        "reorder_id": d["id"],
+                    }
                 if venue and not rows:
                     return reply(
                         "I couldn’t find that restaurant. Which other restaurant should I check?",
@@ -430,6 +494,18 @@ async def chat(token, text):
     with engine.begin() as c:
         uid = identify(c, token)
         a = get(c, accounts, uid)
+    if a.get("reorder_id") and re.fullmatch(
+        r"(no|no thanks|skip|something else)[.! ]*", text.strip(), re.I
+    ):
+        with engine.begin() as c:
+            a = get(c, accounts, uid, True)
+            a.pop("reorder_id", None)
+            a["messages"] = (
+                a["messages"] + [text, "No problem. Here are the current options."]
+            )[-60:]
+            a["trace"] = []
+            put(c, accounts, uid, a)
+            return execute(c, uid, "state", {})
     if re.fullmatch(
         r"(yes|ok|haan|confirm|no|no thanks|decline|edit cart|cancel checkout)[.! ]*",
         text.strip(),
@@ -465,8 +541,13 @@ async def chat(token, text):
                 "Gemini unavailable. Using local demo mode. " + outcome["reply"]
             )
         a["messages"] = (a["messages"] + [text, outcome["reply"]])[-60:]
+        a.pop("reorder_id", None)
+        if outcome["plan"].action == "search":
+            a.pop("menu_name", None)
+            if outcome.get("reorder_id") and a.get("remember", True):
+                a["reorder_id"] = outcome["reorder_id"]
         a.update(
-            results=outcome["results"],
+            results=a["results"] if a.get("menu_name") else outcome["results"],
             trace=outcome["trace"],
             usage=outcome.get("usage"),
             fallback=outcome.get("fallback", False),
