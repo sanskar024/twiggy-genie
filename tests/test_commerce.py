@@ -207,3 +207,28 @@ class Commerce(unittest.TestCase):
         self.assertFalse(self.do("state", self.v)["rules"])
         self.assertFalse(self.do("reset_constraints")["rules"])
         self.assertTrue(self.do("cart", dish_id=item["id"])["items"])
+
+    def test_unknown_exclusion_keeps_known_rules_and_revokes_quote(self):
+        import asyncio
+        from apps.api.agent import act, Plan
+
+        self.do("cart", dish_id=self.i)
+        self.do("preview")
+        with engine.begin() as c:
+            account = get(c, accounts, self.u)
+        with patch("apps.api.agent.identify", return_value=self.u):
+            result = asyncio.run(
+                act(
+                    dict(
+                        text="veg, no dairy or sesame",
+                        account=account,
+                        token="test",
+                        plan=Plan(),
+                    )
+                )
+            )
+        self.assertEqual(result["results"], [])
+        self.assertIn("?", result["reply"])
+        updated = self.do("state")
+        self.assertIsNone(updated["preview"])
+        self.assertIn("dairy", updated["rules"]["avoid"])
