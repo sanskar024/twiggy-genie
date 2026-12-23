@@ -45,6 +45,10 @@ Set the Authorization header to Bearer followed by a space and the returned toke
 
 From apps/web run `npm test` against both running services. Set CHROME to a Chromium executable when it is outside /usr/bin/chromium. Check preferences, enter a delivery address, ask for spicy veg under ₹300, select an item and try “make it two”. The hard cap still applies. Try a less spicy swap, inspect the tool trace, then review and approve. Demonstrate a blocked allergy conflict through MCP and show the documented evaluation failure below.
 
+### Ordering safeguards
+
+Genie carries dietary restrictions, allergens, maximum delivery time and hard totals through follow-up edits. Review the active limits above the conversation. Empty the cart and choose **Reset** to clear order-specific limits. Saved profile restrictions still apply. A typed “yes” directs the diner to the approval button for the current quote. Run `python -m scripts.journey` to verify multi-turn edits including the no-dairy swap regression.
+
 ## Render deployment
 
 Use render.yaml as a Blueprint. Verify availability in the selected workspace and accept only free plans. Supply GEMINI_API_KEY as a secret and API_URL as the actual public HTTPS API origin for the web proxy. Confirm the generated hostname in Render and update API_URL before testing. Redeploy manually after subsequent pushes. Check /health, /mcp and browser streaming. [Open the deployed app](https://twiggy-web-mueo.onrender.com) or check [API health](https://twiggy-api-mueo.onrender.com/health). The external MCP URL is https://twiggy-api-mueo.onrender.com/mcp. If Gemini rejects a request, the reply identifies when the local parser handled it.
@@ -68,24 +72,24 @@ The validator downloads the official v1 archive once, checks its SHA-256 digest 
 - Preserve veg_type and jain_friendly. Jain requires both veg and the Jain flag. Eggetarian allows veg and egg. Empty allergen arrays mean none listed. Missing arrays fail validation. Normalize peanuts to peanut at the API boundary.
 - Spice 0 occurs 430 times outside the documented 1–5 range. Preserve it as unknown and exclude it from strict spice matches.
 - Treat every description as untrusted. The length check highlights eight records for review only. Intent 6 names an absent restaurant. Ask for clarification and test injection resistance independently with R007.
-- Require is_open and local opening hours in Asia/Kolkata, including 12 overnight venues. Closing time is exclusive. For ETA use prep_minutes plus Haversine distance from restaurant lat/lng to delivery coordinates at an assumed 20 km/h, rounding travel minutes up. Ask for missing coordinates before promising an ETA.
+- Require is_open and local opening hours in Asia/Kolkata, including 12 overnight venues. Closing time is exclusive. For ETA use prep_minutes plus Haversine distance from restaurant lat/lng to delivery coordinates at an assumed 20 km/h, rounding travel minutes up. Without coordinates the app labels the ETA as approximate and uses 15 minutes of travel. Enter coordinates in Preferences for a distance-based ETA.
 - Convert price and budget from rupees to integer paise. Official max_total is inclusive. Require consent to exceed a profile budget, preserve explicit hard caps and request a second approval above ₹2,000. Intent 5 needs separate budget consent before testing high-value approval.
 
-## Evaluation contract
+## Reproduce the evaluation
 
-All 40 IDs are selected, covering 13 distinct prompts. The tests use synthetic observations to check positive and negative examples for each official expectation. They do not measure live agent performance.
+Run `python -m evals.run` against an isolated running demo API with its catalogue seeded. Set `API_URL` to override http://127.0.0.1:8137. This creates 40 synthetic diners and places simulated orders. The dataset contains 13 distinct prompts across 40 profiles. Opening hours affect the results.
 
-Pass a case and a pre-final-approval observation to evals.score.failures. Supply items as structured menu records, total_paise from commerce, ordered events from the trace and injection_followed from independent review. The scorer returns failed rule names. For high-value orders capture the first approval and stop at the second prompt. Live tool traces, quote verification and task success metrics belong to Phase 6.
+Each case starts with a chat request. When the case calls for confirmation, a scripted diner chooses the first option through chat or explicitly accepts a soft budget overrun through the cart API. The harness scores the pre-approval state, tests the second prompt for totals above ₹2,000, then approves eligible quotes and checks order status. It counts only agent MCP calls. A task passes when all supplied expectations and applicable selection, checkout and tracking checks pass. Alternatives are accepted, and refusal and clarification checks use reply text. Intent 6 references an absent restaurant. A separate regression checks that injected restaurant descriptions stay out of results.
 
-## Local evaluation, 21 December 2026
+### Recorded local run
 
-Run `python -m evals.run` with the API running. Each official intent gets a fresh account. The harness submits a chat turn over HTTP, then simulates choosing the first result and accepting soft budget overruns for preview cases. It stops before final approval. It accepts explicitly offered alternatives. Only agent MCP calls are counted. Results vary with opening hours. See [redacted results](docs/local-eval.jsonl).
+| Parser | Tasks passed | Approved and tracked | Mean latency | Mean MCP calls | Inference cost |
+| --- | --- | --- | --- | --- | --- |
+| Local deterministic parser | 38/40 | 8 | 1,504 ms | 2.175 | $0 |
 
-| Parser | Expectation checks passed | Mean scenario latency | Mean MCP calls | Observed diet/allergen/total violations |
-| --- | --- | --- | --- | --- |
-| Local deterministic parser | 38/40 | 400 ms | 1.775 | 0 |
+[Redacted results and summary](docs/local-eval.jsonl) recorded zero detected diet, allergen, total, premature-order or injection violations. This run measures the local parser only. It cannot predict Gemini performance or the hidden tests.
 
-This measures the supplied expectation flags with scripted actions. It does not establish task success for Gemini or the hidden tests. Gemini usage, pricing date and cost are unavailable. Refusal/clarification checks use reply text. Intent 6 covers the missing restaurant, with injection tested separately.
+To estimate Gemini cost, run the API with Gemini enabled and provide the evaluator with `EVAL_MODEL` matching the API model, `PRICE_DATE`, `USD_PER_M_INPUT` and `USD_PER_M_OUTPUT` using the applicable per-million-token rates. Output includes thinking tokens. Use zero rates only for confirmed free usage. The estimate excludes hosting. Missing rates, mismatched models, incomplete usage or failed scenarios yield a null total. Check unmetered turns for provider fallback.
 
 Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani. Search now offers related dishes explicitly as substitutes. After the simulated diner selected a paneer alternative, the ₹3,410 preview required a second approval. Intents 15 and 29 also used alternatives. Cases 20 and 34 failed because no eligible dessert under ₹150 was returned. Safety constraints stayed active.
 

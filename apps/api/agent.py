@@ -16,7 +16,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, Field
 
-from .commerce import ALLERGENS, execute, invalidate
+from .commerce import ALLERGENS, constrain, effective, execute, invalidate
 from .store import accounts, check, engine, get, identify, put
 
 
@@ -28,16 +28,18 @@ class Plan(BaseModel):
     cuisine: str = ""
     count: int = Field(1, ge=1, le=100)
     position: int = Field(0, ge=0, le=3)
-    max_price: int | None = None
+    max_price: int | None = Field(None, gt=0)
     min_spice: int = 0
-    max_eta: int | None = None
+    max_eta: int | None = Field(None, gt=0)
     avoid: list[str] = []
     diet: Literal["veg", "jain", "eggetarian", "nonveg", ""] = ""
     message: str = ""
 
 
 def local(text):
-    t = text.lower()
+    t = text.lower().replace("tree nuts", "tree_nut").replace("tree nut", "tree_nut")
+    t = re.sub(r"\bmilk\b", "dairy", t)
+    t = re.sub(r"\bnon[ -]?veg(?:etarian)?\b", "nonveg", t)
     for phrase, translation in {
         "kam teekha": "less spicy",
         "kam tikha": "less spicy",
@@ -77,14 +79,23 @@ def local(text):
         p.count = 2
     if m := re.search(r"(?:order|make it|add) (\d+)", t):
         p.count = int(m[1])
-    if m := re.search(r"(?:under|below|max|within)\s*₹?(\d+)", t):
-        p.max_price = int(m[1])
-    if m := re.search(r"(\d+) min", t):
-        p.max_eta = int(m[1])
+    # Durations and monetary limits can occur in either order.
+    duration = r"(\d+)\s*min(?:ute)?s?\b"
+    times = re.findall(duration, t)
+    if times:
+        p.max_eta = min(map(int, times))
+    prices = re.findall(
+        r"(?:under|below|max|within|up to|budget(?: of)?)\s*(?:₹|rs\.?|inr)?\s*(\d+)",
+        re.sub(duration, " ", t),
+    )
+    if prices:
+        p.max_price = min(map(int, prices))
     if "spicy" in t and "less" not in t:
         p.min_spice = 4
     if "jain" in t:
         p.diet = "jain"
+    elif "eggetarian" in t:
+        p.diet = "eggetarian"
     elif re.search(r"\bveg", t):
         p.diet = "veg"
     for name in (
@@ -108,10 +119,15 @@ def local(text):
         p.cuisine = "Desserts"
     if "chinese" in t:
         p.cuisine = "Chinese"
+    if re.search(r"\b(?:nuts?|nut-free)\b", t) and re.search(
+        r"no |without|allerg|free|avoid", t
+    ):
+        t += " peanut tree_nut"
     p.avoid = [
         a
         for a in ALLERGENS
-        if a in t and re.search(r"no |without|allerg|free|avoid", t)
+        if re.search(rf"\b{a}s?\b", t)
+        and re.search(r"no |without|allerg|free|avoid", t)
     ]
     return p
 
@@ -144,7 +160,14 @@ async def parse(state):
         return {
             **state,
             "plan": Plan.model_validate_json(r.text),
-            "usage": r.usage_metadata.total_token_count,
+            "usage": {
+                "model": os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
+                "input": r.usage_metadata.prompt_token_count or 0,
+                "output": (r.usage_metadata.candidates_token_count or 0)
+                + (r.usage_metadata.thoughts_token_count or 0),
+            }
+            if r.usage_metadata
+            else None,
         }
     except (errors.APIError, TimeoutError, ValueError) as exc:
         # Keep provider payloads, credentials and user text out of diagnostics.
@@ -181,7 +204,7 @@ async def parse(state):
 async def act(state):
     plan = state["plan"]
     a = state["account"]
-    p = a["profile"]
+    p = effective(a)
     trace = []
     results = a["results"]
 
@@ -193,6 +216,37 @@ async def act(state):
             "results": results if rows is None else rows,
         }
 
+    # Literal restrictions survive model omissions, edits and provider fallback.
+    literal = local(state["text"])
+    aliases = {
+        "peanuts": "peanut",
+        "tree nuts": "tree_nut",
+        "tree nut": "tree_nut",
+        "milk": "dairy",
+    }
+    plan.avoid = sorted(
+        set(literal.avoid) | {aliases.get(x.lower(), x.lower()) for x in plan.avoid}
+    )
+    rank = ("jain", "veg", "eggetarian", "nonveg")
+    plan.diet = min(filter(None, (literal.diet, plan.diet)), key=rank.index, default="")
+    for key in ("max_price", "max_eta"):
+        value = min(
+            (v for v in (getattr(literal, key), getattr(plan, key)) if v is not None),
+            default=None,
+        )
+        if value is not None and value <= 0:
+            return reply("What positive budget or delivery time should I use?", [])
+        setattr(plan, key, value)
+    if not set(plan.avoid) <= ALLERGENS:
+        return reply(
+            "I can’t verify that allergen. Which listed allergen should I exclude?", []
+        )
+    if plan.avoid or plan.diet or plan.max_price or plan.max_eta:
+        with engine.begin() as c:
+            uid = identify(c, state["token"])
+            a = constrain(c, uid, plan.avoid, plan.diet, plan.max_eta, plan.max_price)
+            p = effective(a)
+            results = a["results"]
     url = os.getenv("MCP_URL", "http://127.0.0.1:" + os.getenv("PORT", "8137") + "/mcp")
     async with httpx.AsyncClient(
         headers={"Authorization": "Bearer " + state["token"]}, timeout=20
@@ -224,11 +278,6 @@ async def act(state):
             if plan.action == "clarify":
                 return reply(plan.message or "Which cuisine or dish would you like?")
             if plan.action == "search":
-                if plan.avoid and not set(plan.avoid) <= ALLERGENS:
-                    return reply(
-                        "I can’t verify that allergen. Please check the listed ingredients before choosing.",
-                        [],
-                    )
                 venue = re.search(r"\bfrom\s+([^,?.]+)", state["text"], re.IGNORECASE)
                 if venue:
                     plan.query = venue[1].strip()
@@ -277,14 +326,18 @@ async def act(state):
                 return reply(
                     "These match your dietary preferences and price range. Choose a dish to add"
                     + (f" for {plan.count}." if plan.count > 1 else ".")
-                    + " ETA uses a 15-minute travel estimate."
+                    + (
+                        " ETA is approximate. Add coordinates in Preferences for distance-based timing."
+                        if plan.max_eta
+                        else " ETA uses a 15-minute travel estimate."
+                    )
                     if p.get("lat") is None or p.get("lng") is None
                     else "These match your dietary preferences and price range.",
                     rows,
                 )
             if plan.action != "review":
-                choices = results if plan.action == "add" else items
-                if plan.query and plan.action != "swap":
+                choices = state["account"]["results"] if plan.action == "add" else items
+                if plan.query and (plan.action != "swap" or len(choices) > 1):
                     choices = [
                         d for d in choices if plan.query.lower() in d["name"].lower()
                     ]
@@ -316,6 +369,7 @@ async def act(state):
                             and i["id"] not in [j["id"] for j in items]
                             and (
                                 not plan.query
+                                or plan.query.lower() in d["name"].lower()
                                 or plan.query.lower() in i["name"].lower()
                             )
                         ),
@@ -400,6 +454,7 @@ async def chat(token, text):
             results=outcome["results"],
             trace=outcome["trace"],
             usage=outcome.get("usage"),
+            fallback=outcome.get("fallback", False),
         )
         if outcome["plan"].action == "search":
             if a.get("preview"):

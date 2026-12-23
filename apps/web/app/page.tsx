@@ -858,6 +858,16 @@ export default function App() {
   const prefs = Object.fromEntries(
     Object.entries(state.profile).map(([k, v]) => [k, String(v ?? "")]),
   ) as Prefs;
+  const rules = state.rules;
+  const limits = [
+    rules?.diet && diets[rules.diet],
+    rules?.avoid?.length &&
+      "Avoid " + rules.avoid.join(", ").replaceAll("_", " "),
+    rules?.cap && "Up to " + rupees(rules.cap),
+    rules?.max_eta && "Within " + rules.max_eta + " min",
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const area = prefs.address || prefs.city;
   const q = state.preview;
   const mode: Mode = q ? "review" : "cart";
@@ -1312,6 +1322,22 @@ export default function App() {
               ))}
             </div>
 
+            {limits && (
+              <div className="flex items-center justify-between gap-2 text-sm text-muted">
+                <span>For this order · {limits}</span>
+                {state.items.length ? (
+                  <span>Empty cart to reset</span>
+                ) : (
+                  <button
+                    className="min-h-11 min-w-11 font-bold text-chilli"
+                    disabled={pending}
+                    onClick={() => run("reset_constraints")}
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+            )}
             <div className="mb-4 mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5">
               <span className="mr-0.5 hidden text-sm font-bold text-muted xl:inline">
                 Try asking:

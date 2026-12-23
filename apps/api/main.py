@@ -3,7 +3,7 @@ import os
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
-from .commerce import catalog, execute, profile, search
+from .commerce import catalog, effective, execute, profile, search
 from .store import (
     accounts,
     auth,
@@ -90,6 +90,7 @@ def api(path: str, request: Request, response: Response, body: dict | None = Non
             "cart": "state" if method == "GET" else "cart",
             "restaurants": "search",
             "dismiss": "dismiss",
+            "reset_constraints": "reset_constraints",
             "orders/preview": "preview",
             "orders": "state" if method == "GET" else "place",
         }.get(path)
@@ -105,7 +106,7 @@ def api(path: str, request: Request, response: Response, body: dict | None = Non
             if k in x:
                 x[k] = float(x[k])
         if op == "search":
-            matches = search(get(c, accounts, uid)["profile"], x)
+            matches = search(effective(get(c, accounts, uid)), x)
             return [
                 dict(
                     id=i, name=catalog()[0][i]["name"], rating=catalog()[0][i]["rating"]

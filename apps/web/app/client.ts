@@ -25,6 +25,7 @@ export type State = {
   };
   order?: { id: string; status: string; total: number };
   history?: { id: string; status: string; total: number }[];
+  rules?: { diet?: string; avoid?: string[]; max_eta?: number; cap?: number };
   mode: string;
   remember?: boolean;
   guest?: boolean;

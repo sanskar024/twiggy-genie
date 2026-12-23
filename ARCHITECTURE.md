@@ -26,3 +26,9 @@ Order status derives from database creation time at 30-second demo intervals. Ca
 ## Operations
 
 Use one API worker per free instance. Check GET /health, the SDK check and a browser order after deployment. Keep keys in provider secrets. Watch database storage, free hours, cold-start latency and Gemini quotas. Roll back application code to the last verified commit if smoke tests fail. Preserve the database and review migrations before any schema rollback. This is a simulated ordering service with no payment processor or real deliveries.
+
+## Order-specific safety rules
+
+Before using MCP, Genie combines literal restrictions in the current message with the structured plan. Under the diner row lock it unions allergens, keeps the narrower diet and takes the minimum time and total limits. A changed rule invalidates the preview. The saved profile stays separate. The commerce layer applies the effective restrictions to discovery, menu reads, suggestions, replacements, cart additions, preview and placement. Existing items remain visible for removal when a new rule conflicts. A successful checkout or explicit reset with an empty cart clears the order rules.
+
+An ambiguous selection asks for a dish or position. Unambiguous edits use the same authenticated tools available to external clients. External MCP search filters apply to the current query. External clients should put persistent allergies and diet in the token profile and send the hard total as hard_cap on cart additions.

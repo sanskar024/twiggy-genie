@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import StrictBool, StrictInt
 
-from .commerce import catalog, execute, search
+from .commerce import catalog, effective, execute, search
 from .store import accounts, engine, get, identify
 from .contracts import Cart, Discovery, Menu, Order
 
@@ -32,7 +32,7 @@ def call(ctx, op, x):
     with engine.begin() as c:
         uid = identify(c, token)
         if op == "search":
-            rows = search(get(c, accounts, uid)["profile"], x)
+            rows = search(effective(get(c, accounts, uid)), x)
             rs = catalog()[0]
             return {
                 "restaurants": [

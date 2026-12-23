@@ -4,7 +4,7 @@ from time import time
 
 from fastapi import Request
 
-from .commerce import basket, dish, execute, now, search
+from .commerce import basket, dish, effective, execute, now, search
 from .store import (
     accounts,
     check,
@@ -20,7 +20,7 @@ from .store import (
 
 
 def suggest(c, a):
-    p = a["profile"]
+    p = effective(a)
     hour = now().hour
     meal, words = next(
         (m, w)
@@ -84,7 +84,7 @@ def share(c, uid, x):
         check(i in a["cart"], "Only existing lines may be edited.")
         n = x.get("quantity")
         if n:
-            dish(i, get(c, accounts, uid)["profile"])
+            dish(i, effective(get(c, accounts, uid)))
         return {
             k: v
             for k, v in execute(c, owner, "cart", dict(dish_id=i, quantity=n)).items()

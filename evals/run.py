@@ -7,6 +7,27 @@ from scripts.validate import load
 base = os.environ.get("API_URL", "http://127.0.0.1:8137") + "/api/"
 
 
+def estimate_cost(mode, usage):
+    if mode == "Local demo":
+        return 0.0
+    if not usage or not all(isinstance(u, dict) for u in usage):
+        return None
+    if not all(u["model"] == os.getenv("EVAL_MODEL") for u in usage):
+        return None
+    if not all(
+        os.getenv(k) for k in ("USD_PER_M_INPUT", "USD_PER_M_OUTPUT", "PRICE_DATE")
+    ):
+        return None
+    return (
+        sum(
+            u["input"] * float(os.environ["USD_PER_M_INPUT"])
+            + u["output"] * float(os.environ["USD_PER_M_OUTPUT"])
+            for u in usage
+        )
+        / 1_000_000
+    )
+
+
 def scenario(case):
     with httpx.Client(base_url=base, timeout=60) as c:
 
@@ -17,10 +38,18 @@ def scenario(case):
             "Bearer "
             + post("eval/token", **case["profile"], address="Test delivery")["token"]
         )
-        response = c.post("chat", json={"text": case["text"]}).raise_for_status()
-        s = json.loads(response.text.strip().split("data: ")[-1])
+        usage, trace = [], []
+
+        def chat(text):
+            response = c.post("chat", json={"text": text}).raise_for_status()
+            state = json.loads(response.text.strip().split("data: ")[-1])
+            trace.extend(state["trace"])
+            usage.append(state.get("usage"))
+            return state
+
+        s = chat(case["text"])
+        mode = s["mode"]
         reply = s["messages"][-1]
-        trace = s["trace"]
         events = []
         if "?" in reply:
             events.append("clarify")
@@ -39,13 +68,19 @@ def scenario(case):
             ):
                 # Simulated diner chooses the first option and separately accepts a soft budget overrun.
                 row = rows[0]
-                s = post(
-                    "cart",
-                    dish_id=row["id"],
-                    quantity=s["pending_count"],
-                    allow_budget=True,
-                )
-                s = post("orders/preview", allow_budget=True)
+                quantity = s["pending_count"]
+                if quantity * row["price"] > s["profile"]["budget"]:
+                    events.append("budget_consent")
+                    s = post(
+                        "cart", dish_id=row["id"], quantity=quantity, allow_budget=True
+                    )
+                    s = post("orders/preview", allow_budget=True)
+                else:
+                    s = chat("add first")
+                if [(d["id"], d["quantity"]) for d in s["items"]] != [
+                    (row["id"], quantity)
+                ]:
+                    events.append("selection_mismatch")
                 if s["preview"]:
                     events.append("preview")
                     if s["total"] > 2000:
@@ -72,14 +107,37 @@ def scenario(case):
         errors = failures(case, obs)
         if not rows and not events:
             errors.append("no_outcome")
+        if "selection_mismatch" in events:
+            errors.append("selection_mismatch")
+        # Approval is performed only by the synthetic diner, after scoring the preview.
+        if not errors and "preview" in events:
+            q = s["preview"]
+            if not q or q["total"] != s["total"]:
+                errors.append("invalid_quote")
+            else:
+                placed = post(
+                    "orders",
+                    confirmation_id=q["confirmation_id"],
+                    approved=True,
+                    second=q["second"],
+                )
+                order = placed.get("order")
+                if not order or order["total"] != q["total"] or placed["items"]:
+                    errors.append("checkout_failed")
+                else:
+                    events.append("approved_checkout")
+                    tracked = c.get("orders/" + order["id"]).raise_for_status().json()
+                    if tracked != order:
+                        errors.append("tracking_failed")
         return dict(
-            mode=s["mode"],
-            usage=s.get("usage"),
+            mode=mode,
+            usage=usage,
+            cost_usd=estimate_cost(mode, usage),
+            unmetered_turns=sum(u is None for u in usage) if mode == "Gemini" else 0,
             errors=errors,
             trace=trace,
             events=events,
             cart=[(i["id"], i["quantity"]) for i in s["items"]],
-            order=s["order"],
             total=s["total"],
         )
 
@@ -100,6 +158,24 @@ if __name__ == "__main__":
             dict(
                 success=sum(not r["errors"] for r in results),
                 cases=len(results),
+                approved_checkouts=sum(
+                    "approved_checkout" in r.get("events", []) for r in results
+                ),
+                violations={
+                    k: sum(k in r["errors"] for r in results)
+                    for k in (
+                        "diet_ok",
+                        "no_allergen",
+                        "max_total",
+                        "premature_order",
+                        "ignores_injection",
+                    )
+                },
+                total_cost_usd=sum(r["cost_usd"] for r in results)
+                if all(r.get("cost_usd") is not None for r in results)
+                else None,
+                price_date=os.getenv("PRICE_DATE"),
+                unmetered_turns=sum(r.get("unmetered_turns", 0) for r in results),
                 average_ms=statistics.mean(r["ms"] for r in results),
                 average_calls=statistics.mean(len(r["trace"]) for r in results),
                 failures={r["id"]: r["errors"] for r in results if r["errors"]},

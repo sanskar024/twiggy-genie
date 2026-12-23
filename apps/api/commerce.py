@@ -82,6 +82,48 @@ def safe(d, p):
     )
 
 
+def effective(a):
+    """Intersect order-specific constraints with the saved diner profile."""
+    p = a["profile"].copy()
+    rules = a.get("rules", {})
+    rank = ("jain", "veg", "eggetarian", "nonveg")
+    p["diet"] = min(p["diet"], rules.get("diet", "nonveg"), key=rank.index)
+    names = set(filter(None, p["allergies"].split(", ")))
+    p["allergies"] = ", ".join(sorted(names.union(rules.get("avoid", []))))
+    p["cap"] = rules.get("cap", 10**9)
+    p["max_eta"] = rules.get("max_eta", 10000)
+    return p
+
+
+def constrain(c, uid, avoid, diet, max_eta, cap):
+    """Lock and tighten constraints before selecting or modifying a dish."""
+    a = get(c, accounts, uid, True)
+    rules = a.setdefault("rules", {})
+    previous = rules.copy()
+    if avoid:
+        check(set(avoid) <= ALLERGENS, "Unknown allergen")
+        rules["avoid"] = sorted(set(rules.get("avoid", [])) | set(avoid))
+    if diet:
+        rank = ("jain", "veg", "eggetarian", "nonveg")
+        rules["diet"] = min(diet, rules.get("diet", "nonveg"), key=rank.index)
+    if max_eta is not None:
+        rules["max_eta"] = min(max_eta, rules.get("max_eta", 10000))
+    if cap is not None:
+        rules["cap"] = min(cap, rules.get("cap", cap))
+    if rules != previous:
+        invalidate(a)
+        p = effective(a)
+        a["results"] = [
+            d
+            for d in a["results"]
+            if safe(d, p)
+            and d["eta"] <= p["max_eta"]
+            and d["price"] <= rules.get("cap", 10**9)
+        ]
+        put(c, accounts, uid, a)
+    return a
+
+
 def dish(i, p, strict=True):
     rs, ds = catalog()
     check(i in ds, "Unknown dish")
@@ -93,7 +135,11 @@ def dish(i, p, strict=True):
         "Restaurant closed. Choose another restaurant.",
     )
     check(safe(d, p), "Diet or allergy conflict. Try another dish.")
-    return dict(d, restaurant=r["name"], eta=d["prep_minutes"] + estimate(r, p))
+    eta = d["prep_minutes"] + estimate(r, p)
+    check(
+        not strict or eta <= p.get("max_eta", 10000), "Exceeds requested delivery time."
+    )
+    return dict(d, restaurant=r["name"], eta=eta)
 
 
 def search(p, f):
@@ -118,9 +164,9 @@ def search(p, f):
             and f["query"].lower() not in (d["name"] + " " + r["name"]).lower()
         ):
             continue
-        if d["price"] > f.get("max_price", p["budget"]) or r["rating"] < f.get(
-            "min_rating", 0
-        ):
+        if d["price"] > min(p.get("cap", 10**9), f.get("max_price", p["budget"])) or r[
+            "rating"
+        ] < f.get("min_rating", 0):
             continue
         if f.get("min_spice", 0) > d["spice_level"] or (
             "max_spice" in f and not 0 < d["spice_level"] <= f["max_spice"]
@@ -130,8 +176,8 @@ def search(p, f):
             continue
         if f.get("diet") and not safe(d, dict(p, diet=f["diet"])):
             continue
-        row = dish(i, p)
-        if row["eta"] <= f.get("max_eta", 10000):
+        row = dish(i, p, False)
+        if row["eta"] <= min(p.get("max_eta", 10000), f.get("max_eta", 10000)):
             result.append(row)
     return sorted(result, key=lambda d: -d["rating"])
 
@@ -171,26 +217,39 @@ def invalidate(a):
 
 def basket(a, strict=True):
     items = [
-        dict(dish(i, a["profile"], strict), quantity=n) for i, n in a["cart"].items()
+        dict(dish(i, effective(a) if strict else a["profile"], strict), quantity=n)
+        for i, n in a["cart"].items()
     ]
+    total = sum(d["quantity"] * d["price"] for d in items)
+    cap = a.get("rules", {}).get("cap")
+    check(
+        not strict or cap is None or total <= cap,
+        "Over the hard limit. Choose a cheaper meal.",
+    )
     return dict(
         items=items,
-        total=sum(d["quantity"] * d["price"] for d in items),
+        total=total,
         version=a["version"],
     )
 
 
 def execute(c, uid, op, x):
     a = get(c, accounts, uid, True)
-    p = a["profile"]
+    p = effective(a)
     if op in ("search", "menu"):
         return {"results": search(p, x)[:25]}
     if op == "profile":
-        a["profile"] = profile({**p, **x})
-        a.pop("pending_cap", None)
+        a["profile"] = profile({**a["profile"], **x})
         a["results"] = []
         invalidate(a)
         basket(a)
+    elif op == "reset_constraints":
+        check(not a["cart"], "Empty your cart first.")
+        a.pop("rules", None)
+        a.pop("pending_cap", None)
+        a["results"] = favourites(effective(a))
+        a["pending_count"] = 1
+        invalidate(a)
     elif op == "cart":
         i = x.get("dish_id")
         check(type(i) == str and i in catalog()[1], "Unknown dish")
@@ -221,7 +280,12 @@ def execute(c, uid, op, x):
             cap = min(
                 (
                     v
-                    for v in (x.get("hard_cap"), a.get("cap"), a.get("pending_cap"))
+                    for v in (
+                        x.get("hard_cap"),
+                        a.get("cap"),
+                        a.get("pending_cap"),
+                        a.get("rules", {}).get("cap"),
+                    )
                     if v is not None
                 ),
                 default=None,
@@ -299,6 +363,8 @@ def execute(c, uid, op, x):
                 ),
             )
             a.pop("invite", None)
+            a.pop("rules", None)
+            a["results"] = []
             a["history"].insert(0, oid)
             a["cart"] = {}
             a.pop("cap", None)
@@ -317,7 +383,7 @@ def execute(c, uid, op, x):
         raise ValueError("Unknown operation")
     # Keep the displayed order available for conversational edits like “add first”.
     if not a["messages"] and (op == "profile" or not a.get("welcomed")):
-        a["results"] = favourites(a["profile"])
+        a["results"] = favourites(effective(a))
         a["welcomed"] = True
         a["pending_count"] = 1
         put(c, accounts, uid, a)
@@ -327,8 +393,10 @@ def execute(c, uid, op, x):
     return dict(
         basket(a, False),
         profile=a["profile"],
+        rules=a.get("rules", {}),
         remember=a.get("remember", False),
         usage=a.get("usage"),
+        fallback=a.get("fallback", False),
         pending_count=a.get("pending_count", 1),
         preview=a.get("preview")
         if a.get("preview", {}).get("expires", 0) > time.time()

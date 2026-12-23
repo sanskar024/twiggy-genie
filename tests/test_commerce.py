@@ -180,3 +180,30 @@ class Commerce(unittest.TestCase):
             self.assertNotIn("dairy", item["allergens"])
             self.assertLessEqual(item["price"], 300)
         self.assertEqual(self.do("profile", budget=1)["results"], [])
+
+    def test_order_constraints_across_tools(self):
+        from apps.api.commerce import constrain
+
+        item = next(d for d in search(self.p, {}) if "dairy" in d["allergens"])
+        self.do("cart", dish_id=item["id"])
+        quote = self.do("preview")["preview"]
+        with engine.begin() as c:
+            constrain(c, self.u, ["dairy"], "jain", 40, 400)
+        self.assertIsNone(self.do("state")["preview"])
+        with self.assertRaises(ValueError):
+            self.do("place", confirmation_id=quote["confirmation_id"], approved=True)
+        for action in ("preview", "reset_constraints"):
+            with self.assertRaises(ValueError):
+                self.do(action)
+        self.do("cart", dish_id=item["id"], quantity=0)
+        self.do("profile", address="New address")
+        with self.assertRaises(ValueError):
+            self.do("cart", dish_id=item["id"], allow_budget=True)
+        for d in self.do("search", max_price=999, max_eta=99)["results"]:
+            self.assertNotIn("dairy", d["allergens"])
+            self.assertTrue(d["jain_friendly"])
+            self.assertLessEqual(d["price"], 400)
+            self.assertLessEqual(d["eta"], 40)
+        self.assertFalse(self.do("state", self.v)["rules"])
+        self.assertFalse(self.do("reset_constraints")["rules"])
+        self.assertTrue(self.do("cart", dish_id=item["id"])["items"])

@@ -40,6 +40,18 @@ def run():
         assert s["items"][0]["quantity"] == 2
         assert post("features/memory", enabled=True)["remember"]
         assert post("features/suggest")["results"]
+        post("auth/logout")
+        post("auth/guest")
+        post("profile", city="Bengaluru", address="Test", diet="nonveg", budget=500)
+        first = say("spicy veg no dairy")
+        assert first["results"] and first["rules"]["avoid"] == ["dairy"]
+        for message in ("add first", "swap for less spicy"):
+            state = say(message)
+            assert state["items"]
+            assert all(
+                d["veg_type"] == "veg" and "dairy" not in d["allergens"]
+                for d in state["items"]
+            )
         print("Journey passed")
 
 
