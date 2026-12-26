@@ -1,9 +1,11 @@
-import { useState, useEffect } from "react";
-import { Mic, Volume2 } from "lucide-react";
+import { useState, useEffect, useRef, useImperativeHandle, type Ref } from "react";
+import { Mic, MicOff, Volume2 } from "lucide-react";
 import type { Dish } from "./client";
 type Speech = {
   lang: string;
   start(): void;
+  abort(): void;
+  onend: () => void;
   onresult: (e: {
     results: ArrayLike<ArrayLike<{ transcript: string }>>;
   }) => void;
@@ -11,14 +13,27 @@ type Speech = {
 };
 type Recognition = new () => Speech;
 export function Voice({
+  ref,
   write,
   last,
 }: {
+  ref: Ref<{ stop(): void }>;
   write: (v: string) => void;
   last: string;
 }) {
   const [supported, enable] = useState(false),
     [audio, sound] = useState(false);
+  const active = useRef<Speech | null>(null);
+  const [listening, setListening] = useState(false);
+  function stop() {
+    const input = active.current;
+    if (!input) return;
+    // Ignore any events queued by the previous recognition session.
+    active.current = null;
+    setListening(false);
+    input.abort();
+  }
+  useImperativeHandle(ref, () => ({ stop }), []);
   const recognition = () => {
     const w = window as Window & {
       SpeechRecognition?: Recognition;
@@ -29,22 +44,51 @@ export function Voice({
   useEffect(() => {
     enable(!!recognition());
     sound("speechSynthesis" in window);
+    window.addEventListener("pagehide", stop);
+    return () => {
+      window.removeEventListener("pagehide", stop);
+      stop();
+    };
   }, []);
   function listen() {
+    if (active.current) return stop();
     const MicInput = recognition();
     if (!MicInput) return;
     const input = new MicInput();
     input.lang = "en-IN";
-    input.onresult = (e) => write(e.results[0][0].transcript);
-    input.onerror = () =>
+    active.current = input;
+    setListening(true);
+    input.onresult = (e) => {
+      if (active.current !== input) return;
+      stop();
+      write(e.results[0][0].transcript);
+    };
+    input.onend = () => {
+      if (active.current !== input) return;
+      active.current = null;
+      setListening(false);
+    };
+    input.onerror = () => {
+      if (active.current !== input) return;
+      stop();
       alert("Voice input unavailable. Type your request instead.");
-    input.start();
+    };
+    try {
+      input.start();
+    } catch {
+      input.onerror();
+    }
   }
   return (
     <>
       {supported && (
-        <button aria-label="Dictate message" type="button" onClick={listen}>
-          <Mic size={18} />
+        <button
+          aria-label={listening ? "Stop dictation" : "Dictate message"}
+          aria-pressed={listening}
+          type="button"
+          onClick={listen}
+        >
+          {listening ? <MicOff size={18} /> : <Mic size={18} />}
         </button>
       )}
       {audio && last && (
@@ -52,6 +96,7 @@ export function Voice({
           type="button"
           aria-label="Read reply aloud"
           onClick={() => {
+            stop();
             speechSynthesis.cancel();
             const msg = new SpeechSynthesisUtterance(last);
             msg.lang = "en-IN";

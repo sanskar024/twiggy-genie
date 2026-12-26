@@ -863,6 +863,7 @@ export default function App() {
   const [actionName, setAction] = useState("");
   const [hiddenOrder, hide] = useState("");
   const [viewport, setViewport] = useState<number>();
+  const voice = useRef<{ stop(): void }>(null);
   const submitting = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
   const restore = useRef<HTMLElement | null>(null);
@@ -1056,6 +1057,7 @@ export default function App() {
   }
 
   const send = (text: string) => {
+    voice.current?.stop();
     if (text.trim()) run("chat", { text });
   };
   function change(dish_id: string, quantity: number) {
@@ -1559,7 +1561,7 @@ export default function App() {
                 placeholder="Ask for a dish…"
                 className="min-h-11 min-w-0 flex-1 resize-none rounded-lg px-1 py-2.5 text-base leading-6 placeholder:text-muted"
               />
-              <Voice write={setDraft} last={state.messages.at(-1) || ""} />
+              <Voice ref={voice} write={setDraft} last={state.messages.at(-1) || ""} />
               <button
                 type="submit"
                 aria-label="Send message"
