@@ -27,7 +27,14 @@ try {
     await click("Profile menu");
     await p.getByText("Sign in or create account", { exact: true }).click();
     await p.locator("[name=email]").fill(`test-${crypto.randomUUID()}@example.com`);
-    await p.locator("[name=password]").fill(crypto.randomUUID());
+    await click("Create account");
+    const password = crypto.randomUUID();
+    await p.locator("[name=password]").fill(password);
+    const confirm = p.getByLabel("Confirm password");
+    await confirm.fill(password + "x");
+    await click("Create account");
+    await p.getByText(/Passwords don’t match/).waitFor();
+    await confirm.fill(password);
     await click("Create account");
     await p.locator("[name=email]").waitFor({ state: "hidden" });
     await p

@@ -853,6 +853,8 @@ export default function App() {
   const [prefField, setPrefField] = useState<keyof Prefs | null>(null);
   const [inviteCode, setInviteCode] = useState("");
   const [panel, open] = useState("");
+  const signingUp = panel === "Create account";
+  const confirmation = useRef<HTMLInputElement>(null);
   const [sheet, setSheet] = useState(false);
   const [draft, setDraft] = useState("");
   const [online, setOnline] = useState(true);
@@ -1708,18 +1710,23 @@ export default function App() {
                 className="grid gap-3"
                 onSubmit={(e) => {
                   e.preventDefault();
-                  run(
-                    (
-                      (e.nativeEvent as SubmitEvent)
-                        .submitter as HTMLButtonElement
-                    ).value,
-                    Object.fromEntries(new FormData(e.currentTarget)),
-                  );
+                  const data = new FormData(e.currentTarget);
+                  const password = data.get("password");
+                  if (signingUp && password !== confirmation.current?.value) {
+                    warn("Passwords don’t match. Please re-enter your confirmation.");
+                    confirmation.current?.focus();
+                    return;
+                  }
+                  run(signingUp ? "signup" : "login", {
+                    email: data.get("email"),
+                    password,
+                  });
                 }}
+                onInput={() => error && warn("")}
               >
                 <label>
                   Email
-                  <input required type="email" name="email" />
+                  <input required type="email" name="email" autoComplete="username" />
                 </label>
                 <label>
                   Password
@@ -1728,15 +1735,36 @@ export default function App() {
                     minLength={8}
                     type="password"
                     name="password"
+                    autoComplete={signingUp ? "new-password" : "current-password"}
                   />
                 </label>
+                {signingUp && (
+                  <label>
+                    Confirm password
+                    <input
+                      ref={confirmation}
+                      required
+                      type="password"
+                      autoComplete="new-password"
+                    />
+                  </label>
+                )}
                 {state.items.length > 0 && (
                   <p>Create an account to keep this cart. Signing in loads your saved cart. Review it before ordering.</p>
                 )}
-                <button className="primary" value="login">
-                  Sign in
+                <button className="primary" type="submit" disabled={pending}>
+                  {signingUp ? "Create account" : "Sign in"}
                 </button>
-                <button value="signup">Create account</button>
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => {
+                    warn("");
+                    open(signingUp ? "Account" : "Create account");
+                  }}
+                >
+                  {signingUp ? "Back to sign in" : "Create account"}
+                </button>
               </form>
             ) : (
               <button onClick={() => run("logout")}>Sign out</button>
