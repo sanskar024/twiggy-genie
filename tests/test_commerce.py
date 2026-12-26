@@ -37,6 +37,16 @@ class Commerce(unittest.TestCase):
         ):
             self.do("preview")
 
+    def test_guest_cannot_place(self):
+        with engine.begin() as c:
+            guest = identify(c, auth(c, "guest", {}))
+        self.do("profile", guest, **self.p)
+        self.do("cart", guest, dish_id=self.i)
+        q = self.do("preview", guest)["preview"]
+        with self.assertRaisesRegex(ValueError, "Sign in"):
+            self.do("place", guest, confirmation_id=q["confirmation_id"], approved=True)
+        self.assertFalse(self.do("state", guest)["order"])
+
     def test_confirm(self):
         self.do("cart", dish_id=self.i)
 
@@ -122,7 +132,19 @@ class Commerce(unittest.TestCase):
         self.do("preview")
         invite = act(self.u, "create")
         bag = act(self.v, "read", **invite)
-        self.assertEqual(set(bag), {"items", "total", "version"})
+        self.assertEqual(set(bag), {"items", "total", "version", "menu"})
+        added = act(
+            self.v,
+            "edit",
+            **invite,
+            version=bag["version"],
+            quantity=1,
+            dish_id=bag["menu"][0]["id"],
+        )
+        self.assertEqual(len(added["items"]), 2)
+        self.assertIsNone(self.do("state")["preview"])
+        self.do("preview")
+        bag = act(self.v, "read", **invite)
         change = dict(**invite, version=bag["version"], quantity=2, dish_id=self.i)
         act(self.v, "edit", **change)
         self.assertIsNone(self.do("state")["preview"])

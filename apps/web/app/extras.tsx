@@ -64,9 +64,9 @@ export function Voice({
     </>
   );
 }
-type Bag = { items: Dish[]; total: number; version: number };
-export function Share({ guest }: { guest: boolean }) {
-  const [code, change] = useState(""),
+type Bag = { menu?: Dish[]; items: Dish[]; total: number; version: number };
+export function Share({ guest, initialCode }: { guest: boolean; initialCode: string }) {
+  const [code, change] = useState(initialCode),
     [invite, show] = useState(""),
     [bag, set] = useState<Bag>(),
     [error, warn] = useState("");
@@ -81,6 +81,7 @@ export function Share({ guest }: { guest: boolean }) {
       if (!r.ok) throw Error(result.detail);
       warn("");
       if (op === "create" || op === "revoke") show(result.code || "");
+      else if (op === "edit") await call("read");
       else set(result);
     } catch (e) {
       warn((e as Error).message);
@@ -95,7 +96,7 @@ export function Share({ guest }: { guest: boolean }) {
   return (
     <>
       <p>
-        Invite someone to change quantities for 15 minutes. Only you can check
+        Invite someone to add dishes or change quantities for 15 minutes. Only you can check
         out.
       </p>
       {guest ? (
@@ -103,9 +104,21 @@ export function Share({ guest }: { guest: boolean }) {
       ) : (
         <>
           <button className="primary" onClick={() => call("create")}>
-            Create invite code
+            Create invite link
           </button>
-          {invite && <code style={{ overflowWrap: "anywhere" }}>{invite}</code>}
+          {invite && (
+            <label>
+              Share this link
+              <input readOnly onFocus={(e) => e.target.select()}
+                value={location.origin + "/#invite=" + invite} />
+              <button onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(location.origin + "/#invite=" + invite);
+                  warn("Link copied.");
+                } catch { warn("Select the link and copy it manually."); }
+              }}>Copy link</button>
+            </label>
+          )}
           <button onClick={() => call("revoke")}>Revoke access</button>
         </>
       )}
@@ -114,10 +127,10 @@ export function Share({ guest }: { guest: boolean }) {
         <input
           value={code}
           onChange={(e) => {
-            change(e.target.value.trim());
+            change(e.target.value.trim().split("#invite=").pop() || "");
             set(undefined);
           }}
-          placeholder="Paste invite code"
+          placeholder="Paste invite link or code"
         />
       </label>
       <button className="primary" onClick={() => call("read")}>
@@ -126,6 +139,16 @@ export function Share({ guest }: { guest: boolean }) {
       {error && <p role="alert">{error}</p>}
       {bag && (
         <>
+          {bag.menu?.length ? (
+            <details>
+              <summary>Add a dish from this restaurant</summary>
+              {bag.menu.map((d) => (
+                <button key={d.id} onClick={() => call("edit", {
+                  dish_id: d.id, quantity: 1, version: bag.version,
+                })}>+ {d.name} · ₹{d.price}</button>
+              ))}
+            </details>
+          ) : null}
           <p>Shared total · ₹{bag.total}</p>
           {bag.items.map((i) => (
             <div key={i.id}>

@@ -83,8 +83,9 @@ def share(c, uid, x):
     if op == "edit":
         check(x.get("version") == a["version"], "Bag changed. Refresh before editing.")
         i = x.get("dish_id")
-        check(i in a["cart"], "Only existing lines may be edited.")
+        check(a["cart"], "Ask the owner to start the bag first.")
         n = x.get("quantity")
+        check(i in a["cart"] or n == 1, "Add one serving first.")
         if n:
             dish(i, effective(get(c, accounts, uid)))
         return {
@@ -92,7 +93,18 @@ def share(c, uid, x):
             for k, v in execute(c, owner, "cart", dict(dish_id=i, quantity=n)).items()
             if k in ("version", "items", "total")
         }
-    return basket(a, False)
+    bag = basket(a, False)
+    if bag["items"]:
+        visitor = effective(get(c, accounts, uid))
+        rid = bag["items"][0]["restaurant_id"]
+        menu = search(visitor, {"restaurant_id": rid})
+        eligible = {d["id"] for d in search(effective(a), {"restaurant_id": rid})}
+        bag["menu"] = [
+            dict(id=d["id"], name=d["name"], price=d["price"])
+            for d in menu
+            if d["id"] in eligible and d["id"] not in a["cart"]
+        ]
+    return bag
 
 
 def install(app, bearer):

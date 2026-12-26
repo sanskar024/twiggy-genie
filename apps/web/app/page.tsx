@@ -591,6 +591,7 @@ function CartContent({
   online,
   expired,
   approved,
+  signIn,
   change,
   review,
   edit,
@@ -609,6 +610,7 @@ function CartContent({
   online: boolean;
   expired: boolean;
   approved: boolean;
+  signIn?: () => void;
   change: (id: string, n: number) => void;
   review: () => void;
   edit: () => void;
@@ -803,6 +805,10 @@ function CartContent({
               >
                 <RotateCcw size={16} /> Refresh preview
               </button>
+            ) : signIn ? (
+              <button className={`${primary} mt-3 w-full`} onClick={signIn}>
+                Sign in to continue
+              </button>
             ) : totals.total > 200000 && !approved ? (
               <button
                 className={`${primary} mt-3 w-full`}
@@ -845,6 +851,7 @@ function CartContent({
 export default function App() {
   const [state, setState] = useState(initial);
   const [prefField, setPrefField] = useState<keyof Prefs | null>(null);
+  const [inviteCode, setInviteCode] = useState("");
   const [panel, open] = useState("");
   const [sheet, setSheet] = useState(false);
   const [draft, setDraft] = useState("");
@@ -964,6 +971,12 @@ export default function App() {
   }
   useEffect(() => {
     run("state");
+    const code = new URLSearchParams(location.hash.slice(1)).get("invite");
+    if (code && /^[A-Za-z0-9_-]{32}$/.test(code)) {
+      setInviteCode(code);
+      history.replaceState(history.state, "", location.pathname + location.search);
+      open("Share cart");
+    }
   }, []);
   useEffect(() => {
     if (state.mode === "Prototype") return;
@@ -1074,6 +1087,10 @@ export default function App() {
     online,
     expired,
     approved: !!q?.second,
+    signIn: state.guest ? () => {
+      setSheet(false);
+      open("Account");
+    } : undefined,
     change,
     review,
     edit: () => run("dismiss"),
@@ -1639,7 +1656,7 @@ export default function App() {
               </p>
             )}
             {panel === "Share cart" ? (
-              <Share guest={!!state.guest} />
+              <Share initialCode={inviteCode} guest={!!state.guest} />
             ) : panel === "Order history" ? (
               state.history?.length ? (
                 state.history.map((o) => (
@@ -1681,6 +1698,9 @@ export default function App() {
                     name="password"
                   />
                 </label>
+                {state.items.length > 0 && (
+                  <p>Create an account to keep this cart. Signing in loads your saved cart. Review it before ordering.</p>
+                )}
                 <button className="primary" value="login">
                   Sign in
                 </button>

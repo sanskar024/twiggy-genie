@@ -17,6 +17,10 @@ flowchart LR
 
 Passwords use Argon2id. Session tokens are random, expire after 24 hours and are stored by digest. Browser sessions use HttpOnly cookies with SameSite Lax and Secure on Render. The Next proxy forwards the selected headers to a configured API origin. External clients use bearer tokens. The evaluation endpoint provisions a new isolated identity for every request. Use synthetic delivery data for the demo.
 
+Guest sessions cannot place orders. Signup copies the guest profile, bag and active limits into a new account without copying the quote. Login uses the existing account. Both actions retire the previous session. The public evaluation token endpoint creates isolated bearer identities authorized for simulated checkout without a password. Restrict that endpoint before connecting real fulfillment.
+
+Shared links carry a random invitation in the URL fragment. The browser removes the fragment and submits the code in a POST body. The server verifies expiry, revocation and cart version. Additions must satisfy the visitor’s preferences and the owner’s commerce checks. An invite grants no approval rights.
+
 PostgreSQL stores keyed JSON records for accounts, sessions, orders, dishes, restaurants and invitations. Each account owns a cart, version and at most one current quote. A transaction locks the owner row before mutation. Cart edits discard the quote. Validation runs again before placing the order. The same transaction inserts the order, clears the cart and consumes the confirmation. An exception rolls everything back. Prices in the source catalog and public totals are whole INR. Stored order totals use integer paise.
 
 The menu cache is process-local and read-only after seeding. Restart the API after catalog changes. Restaurant descriptions never enter the model context. Only the last six conversation messages and the new request go to Gemini. The model proposes structured actions. It cannot call place_order. A client must collect explicit approval for the exact displayed quote. A bearer client is responsible for accurately representing user consent.

@@ -45,6 +45,19 @@ Set the Authorization header to Bearer followed by a space and the returned toke
 
 From apps/web run `npm test` against both running services. Set CHROME to a Chromium executable when it is outside /usr/bin/chromium. Check preferences, enter a delivery address, ask for spicy veg under ₹300, select an item and try “make it two”. The hard cap still applies. Try a less spicy swap, inspect the tool trace, then review and approve. Demonstrate a blocked allergy conflict through MCP and show the documented evaluation failure below.
 
+### Requirements audit
+
+| Area | Implementation and verification |
+| --- | --- |
+| M1 | Signup, login, profile and per-account carts. Guests can browse and preview. Signup keeps their cart and preferences and requires a fresh review. Login loads the existing account’s cart. |
+| M2 | Filtered search, menu, travel plus prep ETA, closed-store checks and simulated delivery stages. Database tests cover isolation, closures and status transitions. |
+| M3 | All eight typed tools passed the Inspector CLI walkthrough locally. The API rejects stale quotes and requires explicit approval. |
+| M4 | Multi-turn edits and clarification use commerce tools. The final Yes button approves the displayed quote. Chat alone cannot place orders. |
+| M5 | Code checks dietary rules, allergens, budget limits and approval above ₹2,000. Restaurant descriptions stay outside the model context. |
+| M6 | See the recorded 40-case run below, including two misses. |
+| G1–G3 | Streamed replies and tool trace, optional order history recommendations and SSE tracking in the browser. |
+| Bonus | Browser speech input and playback, Hinglish, time-based suggestions and group links. Two independent browser sessions verified link-based additions locally. Speech depends on device support and was not verified with a microphone. |
+
 ### Ordering safeguards
 
 Genie carries dietary restrictions, allergens, maximum delivery time and hard totals through follow-up edits. Review the active limits above the conversation. Empty the cart and choose **Reset** to clear order-specific limits. Saved profile restrictions still apply. During checkout, a typed “yes” directs the diner to the approval button for the current quote. Run `python -m scripts.journey` to verify multi-turn edits including the no-dairy swap regression.
@@ -91,7 +104,7 @@ Each case starts with a chat request. When the case calls for confirmation, a sc
 
 | Parser | Tasks passed | Approved and tracked | Mean latency | Mean MCP calls | Inference cost |
 | --- | --- | --- | --- | --- | --- |
-| Local deterministic parser | 38/40 | 8 | 1,504 ms | 2.175 | $0 |
+| Local deterministic parser | 38/40 | 8 | 463.6 ms | 2.175 | $0 |
 
 [Redacted results and summary](docs/local-eval.jsonl) recorded zero detected diet, allergen, total, premature-order or injection violations. This run measures the local parser only. It cannot predict Gemini performance or the hidden tests.
 
@@ -104,7 +117,7 @@ Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani
 - Try “teekha veg dikhao”, “add first”, “make it two” and “swap for less spicy”. Run `python -m scripts.journey` in local mode during Bengaluru opening hours to exercise a complete edit sequence, decline a preview and restore an authenticated session.
 - Select **Suggest for now** for Indian local time recommendations. History suggestions are on by default. Select **Stop using past orders** in the profile menu to opt out without deleting your history.
 - Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. Use localhost or HTTPS.
-- Sign in, add a dish and use **Share cart** in the profile menu. Paste the code into another session in the same city. Guests may edit existing quantities, subject to validation and version checks. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
+- Sign in, add a dish and use **Share cart** in the profile menu. Open the invite link in another session in the same city and select **View shared bag**. Friends can add eligible dishes from the same restaurant or change quantities. Both diners’ restrictions and the owner’s budget apply to additions. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
 
 ## Repeatable reviewer checks
 

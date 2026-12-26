@@ -24,6 +24,12 @@ try {
     await p.goto(process.env.WEB_URL || "http://localhost:3000");
     await p.getByRole("heading", { name: "What are you craving?" }).waitFor();
     await snap("home");
+    await click("Profile menu");
+    await p.getByText("Sign in or create account", { exact: true }).click();
+    await p.locator("[name=email]").fill(`test-${crypto.randomUUID()}@example.com`);
+    await p.locator("[name=password]").fill(crypto.randomUUID());
+    await click("Create account");
+    await p.locator("[name=email]").waitFor({ state: "hidden" });
     await p
       .locator('button[aria-label^="Edit delivery address"]')
       .first()

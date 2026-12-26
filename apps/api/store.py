@@ -89,6 +89,7 @@ def auth(c, action, p):
                 lng=None,
             ),
             password=hasher.hash(password) if action == "signup" else None,
+            evaluation=action == "eval",
             cart={},
             version=0,
             messages=[],

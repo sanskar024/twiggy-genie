@@ -12,6 +12,7 @@ from .store import (
     engine,
     get,
     identify,
+    put,
     restaurants,
     sessions,
 )
@@ -70,7 +71,20 @@ def api(path: str, request: Request, response: Response, body: dict | None = Non
                 c.execute(sessions.delete().where(sessions.c.id == digest(token)))
                 response.delete_cookie("session")
                 return {}
+            old_token = token
             token = auth(c, action, x)
+            if old_token and action in ("signup", "login"):
+                previous = get(c, sessions, digest(old_token), True)
+                if action == "signup" and previous:
+                    old = get(c, accounts, identify(c, old_token), True)
+                    if not old["password"] and not old.get("evaluation"):
+                        uid = identify(c, token)
+                        new = get(c, accounts, uid)
+                        for field in ("profile", "cart", "rules", "cap", "pending_cap"):
+                            if field in old:
+                                new[field] = old[field]
+                        put(c, accounts, uid, new)
+                c.execute(sessions.delete().where(sessions.c.id == digest(old_token)))
             response.set_cookie(
                 "session",
                 token,

@@ -353,6 +353,7 @@ def execute(c, uid, op, x):
             second=False,
         )
     elif op == "place":
+        check(a["password"] or a.get("evaluation"), "Sign in before placing an order.")
         q = a.get("preview")
         check(
             q
@@ -434,6 +435,6 @@ def execute(c, uid, op, x):
         results=a["results"],
         messages=a["messages"],
         trace=a.get("trace", []),
-        guest=a["password"] is None,
+        guest=not (a["password"] or a.get("evaluation")),
         mode="Gemini" if os.getenv("GEMINI_API_KEY") else "Local demo",
     )
