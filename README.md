@@ -119,7 +119,7 @@ Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani
 ## Bonus walkthrough
 
 - Try “teekha veg dikhao”, “add first”, “make it two” and “swap for less spicy”. Run `python -m scripts.journey` in local mode during Bengaluru opening hours to exercise a complete edit sequence, decline a preview and restore an authenticated session.
-- Select **Suggest for now** for Indian local time recommendations. History suggestions are on by default. Select **Stop using past orders** in the profile menu to opt out without deleting your history.
+- Use the meal button under **What are you craving?** for breakfast, lunch, snack or dinner ideas based on Indian Standard Time. **Suggest for now** is also available in the profile menu. History suggestions are on by default. Select **Stop using past orders** in the profile menu to opt out without deleting your history.
 - Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. If Safari cannot start speech recognition, choose **Use keyboard mic** and tap the microphone on the iPhone keyboard. Use localhost or HTTPS.
 - Sign in, add a dish and use **Share cart** in the profile menu. Open the invite link in another session in the same city and select **View shared bag**. Friends can add eligible dishes from the same restaurant or change quantities. Both diners’ restrictions and the owner’s budget apply to additions. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
 

@@ -848,6 +848,42 @@ function CartContent({
   );
 }
 
+function MealSuggestion({ disabled, suggest }: {
+  disabled: boolean;
+  suggest: () => void;
+}) {
+  const [label, setLabel] = useState("Suggest for now");
+  useEffect(() => {
+    const clock = new Intl.DateTimeFormat("en-IN", {
+      timeZone: "Asia/Kolkata",
+      hour: "2-digit",
+      hourCycle: "h23",
+    });
+    function update() {
+      const hour = Number(clock.format(new Date()));
+      const meal = hour < 11 ? "breakfast" : hour < 16 ? "lunch" : hour < 18 ? "snack" : "dinner";
+      setLabel(`Show ${meal} ideas`);
+    }
+    update();
+    const timer = window.setInterval(update, 60000);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, []);
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={suggest}
+      className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-full bg-brass px-4 text-sm font-bold text-mahogany hover:bg-cream disabled:opacity-60"
+    >
+      <Clock size={16} /> {label} <ArrowRight size={16} />
+    </button>
+  );
+}
+
 export default function App() {
   const [state, setState] = useState(initial);
   const [prefField, setPrefField] = useState<keyof Prefs | null>(null);
@@ -1365,10 +1401,10 @@ export default function App() {
                 <h1 className="font-display text-[36px] font-semibold leading-[1.02] tracking-[-0.047em] sm:text-[43px] xl:text-[52px]">
                   What are you craving?
                 </h1>
-                <p className="mt-2.5 max-w-[520px] text-sm leading-relaxed text-champagne sm:text-base">
-                  Tell me what sounds good. I’ll find the dishes that fit, and
-                  you decide what to order.
-                </p>
+                <MealSuggestion
+                  disabled={pending || !online}
+                  suggest={() => run("features/suggest")}
+                />
               </div>
             </div>
             <div className="mt-3 flex flex-wrap items-center gap-x-1.5 gap-y-1.5 border-b border-line pb-3 sm:gap-x-2">
