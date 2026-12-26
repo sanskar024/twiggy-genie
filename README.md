@@ -64,7 +64,7 @@ Genie carries dietary restrictions, allergens, maximum delivery time and hard to
 
 ### Repeat a favourite or build a meal
 
-Ask “I want something sweet” or “kuch meetha”. Genie looks for the most recent eligible item from a non-cancelled order in that category. **Add again** or “yes” adds the suggested dish at its current price. **No thanks** leaves the cart unchanged. Other available matches appear underneath. When a dish enters your cart, the conversation shows that restaurant’s menu filtered for your diet, allergies, delivery limits and hard cap. Checkout still requires a separate approval.
+Ask “I want something sweet” or “kuch meetha”. Genie lists matching dishes from non-cancelled orders first, newest first, once per dish. Choose **Add again** on any match. A typed “yes” adds the first match at its current price. **No thanks** leaves the cart unchanged. Other available matches appear underneath. When a dish enters your cart, the conversation shows that restaurant’s menu filtered for your diet, allergies, delivery limits and hard cap. Checkout still requires a separate approval.
 
 Run `python -m scripts.reorder` against the local demo while Bengaluru dessert restaurants are open. This creates a disposable diner, places one simulated order and verifies the menu, decline, repeat and history opt-out.
 
@@ -116,7 +116,7 @@ Initial run 35/40. Intent 5 failed because the Pune menus have no paneer biryani
 
 - Try “teekha veg dikhao”, “add first”, “make it two” and “swap for less spicy”. Run `python -m scripts.journey` in local mode during Bengaluru opening hours to exercise a complete edit sequence, decline a preview and restore an authenticated session.
 - Select **Suggest for now** for Indian local time recommendations. History suggestions are on by default. Select **Stop using past orders** in the profile menu to opt out without deleting your history.
-- Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. Use localhost or HTTPS.
+- Supported browsers show microphone and playback buttons. Dictation only fills the draft. Review the text before sending. Speech support and microphone permissions depend on the browser. If Safari cannot start speech recognition, choose **Use keyboard mic** and tap the microphone on the iPhone keyboard. Use localhost or HTTPS.
 - Sign in, add a dish and use **Share cart** in the profile menu. Open the invite link in another session in the same city and select **View shared bag**. Friends can add eligible dishes from the same restaurant or change quantities. Both diners’ restrictions and the owner’s budget apply to additions. The owner receives updates and must review changes before ordering. The code expires after 15 minutes, revocation or checkout.
 
 ## Repeatable reviewer checks

@@ -34,6 +34,7 @@ class Menu(BaseModel):
 
 class Discovery(Menu):
     reorder_id: str | None = None
+    reorder_ids: list[str] = []
     restaurants: list[Restaurant]
 
 

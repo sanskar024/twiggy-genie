@@ -1,6 +1,7 @@
 """Model proposes an intent. The graph controls which tool may execute."""
 
 import asyncio
+from functools import lru_cache
 import logging
 import json
 import os
@@ -16,7 +17,7 @@ from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
 from pydantic import BaseModel, Field
 
-from .commerce import ALLERGENS, constrain, effective, execute, invalidate
+from .commerce import ALLERGENS, catalog, constrain, effective, execute, invalidate
 from .store import accounts, check, engine, get, identify, put
 
 
@@ -156,6 +157,12 @@ def local(text):
         and re.search(r"no |without|allerg|free|avoid", t)
     ]
     return p
+
+
+@lru_cache
+def dish_names():
+    names = {d["name"].casefold().split(" (")[0] for d in catalog()[1].values()}
+    return sorted(names, key=len, reverse=True)
 
 
 async def parse(state):
@@ -338,8 +345,15 @@ async def act(state):
                 return reply(plan.message or "Which cuisine or dish would you like?")
             if plan.action == "search":
                 venue = re.search(r"\bfrom\s+([^,?.]+)", state["text"], re.IGNORECASE)
+                request = state["text"].casefold()
                 if venue:
-                    plan.query = venue[1].strip()
+                    request = request[:venue.start()]
+                    plan.query = local(request).query
+                # Prefer the full named dish to a broad keyword such as paneer.
+                for name in dish_names():
+                    if re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", request):
+                        plan.query = name
+                        break
                 if ("prawn" in plan.query and "shellfish" in p["allergies"]) or (
                     "egg" in plan.query and "egg" in p["allergies"]
                 ):
@@ -361,9 +375,9 @@ async def act(state):
                 f["max_price"] = (
                     plan.max_price or p["budget"] * plan.count
                 ) // plan.count
-                category = (
-                    bool(plan.cuisine or plan.query or plan.min_spice) and not venue
-                )
+                if venue:
+                    f["restaurant_name"] = venue[1].strip()
+                category = bool(venue or plan.cuisine or plan.query or plan.min_spice)
                 found = await call(
                     "search_restaurants",
                     **f,
@@ -381,6 +395,7 @@ async def act(state):
                             rows,
                         ),
                         "reorder_id": d["id"],
+                        "reorder_ids": found.get("reorder_ids") or [d["id"]],
                     }
                 if venue and not rows:
                     return reply(
@@ -546,6 +561,7 @@ async def chat(token, text):
             a.pop("menu_name", None)
             if outcome.get("reorder_id") and a.get("remember", True):
                 a["reorder_id"] = outcome["reorder_id"]
+                a["reorder_ids"] = outcome["reorder_ids"]
         a.update(
             results=a["results"] if a.get("menu_name") else outcome["results"],
             trace=outcome["trace"],

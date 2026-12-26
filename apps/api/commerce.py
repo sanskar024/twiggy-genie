@@ -157,6 +157,11 @@ def search(p, f):
             continue
         if f.get("restaurant_id") and f["restaurant_id"] != r["id"]:
             continue
+        if (
+            f.get("restaurant_name")
+            and f["restaurant_name"].casefold() not in r["name"].casefold()
+        ):
+            continue
         if f.get("cuisine") and f["cuisine"].lower() not in r["cuisine"].lower():
             continue
         if (
@@ -182,10 +187,11 @@ def search(p, f):
     return sorted(result, key=lambda d: -d["rating"])
 
 
-def previous_match(c, a, rows):
-    """Find the latest non-cancelled purchase that is still eligible today."""
+def previous_matches(c, a, rows):
+    """Return distinct eligible dishes from non-cancelled orders, newest first."""
     if not a.get("remember", True) or not rows:
-        return None
+        return []
+    matches = []
     eligible = {d["id"] for d in rows}
     for start in range(0, len(a["history"]), 25):
         ids = a["history"][start : start + 25]
@@ -195,8 +201,11 @@ def previous_match(c, a, rows):
             if order and not order.get("cancelled"):
                 for line in order["items"]:
                     if line["id"] in eligible:
-                        return line["id"]
-    return None
+                        matches.append(line["id"])
+                        eligible.remove(line["id"])
+                        if not eligible:
+                            return matches
+    return matches
 
 
 def favourites(p):
@@ -423,6 +432,9 @@ def execute(c, uid, op, x):
         rules=a.get("rules", {}),
         remember=a.get("remember", True),
         reorder_id=a.get("reorder_id"),
+        reorder_ids=a.get("reorder_ids", [a["reorder_id"]])
+        if a.get("reorder_id")
+        else [],
         menu_name=a.get("menu_name"),
         usage=a.get("usage"),
         fallback=a.get("fallback", False),

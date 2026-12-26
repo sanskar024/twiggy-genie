@@ -13,6 +13,7 @@ export type State = {
   items: Dish[];
   version?: number;
   results: Dish[];
+  reorder_ids?: string[];
   reorder_id?: string | null;
   menu_name?: string | null;
   total: number;

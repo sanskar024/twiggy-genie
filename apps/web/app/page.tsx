@@ -863,6 +863,7 @@ export default function App() {
   const [actionName, setAction] = useState("");
   const [hiddenOrder, hide] = useState("");
   const [viewport, setViewport] = useState<number>();
+  const composer = useRef<HTMLTextAreaElement>(null);
   const voice = useRef<{ stop(): void }>(null);
   const submitting = useRef(false);
   const scroller = useRef<HTMLDivElement>(null);
@@ -1140,13 +1141,15 @@ export default function App() {
       );
     const results = message.results ?? [];
     const repeat = results.find((d) => d.id === state.reorder_id);
-    const others = results.filter((d) => d.id !== state.reorder_id);
+    const prior = new Set(repeat ? state.reorder_ids ?? [repeat.id] : []);
+    const repeats = results.filter((d) => prior.has(d.id));
+    const others = results.filter((d) => !prior.has(d.id));
     const menu = results.length ? state.menu_name : null;
     const card = (dish: Dish) => (
       <DishCard
         key={dish.id}
         dish={dish}
-        repeat={dish.id === repeat?.id}
+        repeat={prior.has(dish.id)}
         qty={cart[dish.id] || 0}
         onChange={(n) =>
           change(
@@ -1191,10 +1194,10 @@ export default function App() {
               Order again
             </h2>
             <div className="cards grid gap-3 sm:grid-cols-2">
-              {card(repeat)}
+              {repeats.map(card)}
               <div className="flex flex-col items-start justify-center gap-2 text-sm text-muted sm:p-3">
                 <p>
-                  Say “yes” to add it to your cart. You’ll review the total
+                  Say “yes” to add the first dish, or choose “Add again” on any dish. You’ll review the total
                   before placing the order.
                 </p>
                 <button
@@ -1536,7 +1539,7 @@ export default function App() {
                 event.preventDefault();
                 send(draft);
               }}
-              className="flex items-center gap-2 rounded-2xl border border-trim bg-paper p-1.5 pl-2.5 shadow-card focus-within:border-chilli sm:pl-3.5"
+              className="flex flex-wrap items-center gap-2 rounded-2xl border border-trim bg-paper p-1.5 pl-2.5 shadow-card focus-within:border-chilli sm:pl-3.5"
             >
               <Sparkles
                 size={19}
@@ -1544,9 +1547,13 @@ export default function App() {
                 aria-hidden="true"
               />
               <textarea
+                ref={composer}
                 rows={1}
                 value={draft}
-                onChange={(event) => setDraft(event.target.value)}
+                onChange={(event) => {
+                  voice.current?.stop();
+                  setDraft(event.target.value);
+                }}
                 onKeyDown={(event) => {
                   if (
                     event.key === "Enter" &&
@@ -1561,7 +1568,12 @@ export default function App() {
                 placeholder="Ask for a dish…"
                 className="min-h-11 min-w-0 flex-1 resize-none rounded-lg px-1 py-2.5 text-base leading-6 placeholder:text-muted"
               />
-              <Voice ref={voice} write={setDraft} last={state.messages.at(-1) || ""} />
+              <Voice
+                ref={voice}
+                keyboard={() => composer.current?.focus()}
+                write={(text) => setDraft((draft) => [draft.trim(), text].filter(Boolean).join(" "))}
+                last={state.messages.at(-1) || ""}
+              />
               <button
                 type="submit"
                 aria-label="Send message"

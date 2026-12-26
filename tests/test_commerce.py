@@ -256,14 +256,16 @@ class Commerce(unittest.TestCase):
         self.assertIn("dairy", updated["rules"]["avoid"])
 
     def test_category_memory_and_full_menu(self):
-        from apps.api.commerce import previous_match
+        from apps.api.commerce import previous_matches
 
         sweets = search(self.p, {"cuisine": "Desserts"})
         dessert = next(row for row in reversed(sweets) if "dairy" in row["allergens"])
 
         def match(uid, rows=sweets):
             with engine.begin() as c:
-                return previous_match(c, get(c, accounts, uid), rows)
+                return next(
+                    iter(previous_matches(c, get(c, accounts, uid), rows)), None
+                )
 
         def buy(d):
             state = self.do("cart", dish_id=d["id"])
@@ -291,6 +293,11 @@ class Commerce(unittest.TestCase):
         )
         latest = buy(sweets[0])
         self.assertEqual(match(self.u), sweets[0]["id"])
+        with engine.begin() as c:
+            self.assertEqual(
+                previous_matches(c, get(c, accounts, self.u), sweets),
+                [sweets[0]["id"], dessert["id"]],
+            )
         self.do("cancel", order_id=latest)
         self.assertEqual(match(self.u), dessert["id"])
         with engine.begin() as c:
