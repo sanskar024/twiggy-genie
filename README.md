@@ -58,6 +58,10 @@ From apps/web run `npm test` against both running services. Set CHROME to a Chro
 | G1–G3 | Streamed replies and tool trace, optional order history recommendations and SSE tracking in the browser. |
 | Bonus | Browser speech input and playback, Hinglish, time-based suggestions and group links. Two independent browser sessions verified link-based additions locally. Speech depends on device support and was not verified with a microphone. |
 
+### Maximum delivery time
+
+Use **Any delivery time** beside the budget to choose an estimated delivery limit. The current search refreshes immediately. The saved limit applies to suggestions, menus, reorders and checkout. A shorter time requested in chat still applies until the order constraints are reset. ETA includes preparation and distance-based travel, with a 15-minute travel estimate when coordinates are missing.
+
 ### Ordering safeguards
 
 Genie carries dietary restrictions, allergens, maximum delivery time and hard totals through follow-up edits. Review the active limits above the conversation. Empty the cart and choose **Reset** to clear order-specific limits. Saved profile restrictions still apply. During checkout, a typed “yes” directs the diner to the approval button for the current quote. Run `python -m scripts.journey` to verify multi-turn edits including the no-dairy swap regression.

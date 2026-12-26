@@ -6,7 +6,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from mcp.server.transport_security import TransportSecuritySettings
 from pydantic import StrictBool, StrictInt
 
-from .commerce import catalog, effective, execute, previous_matches, search
+from .commerce import catalog, effective, execute, rank_previous, search
 from .store import accounts, engine, get, identify
 from .contracts import Cart, Discovery, Menu, Order
 
@@ -34,10 +34,7 @@ def call(ctx, op, x):
         if op == "search":
             a = get(c, accounts, uid)
             rows = search(effective(a), x)
-            repeats = previous_matches(c, a, rows) if x.get("personalize") else []
-            if repeats:
-                rank = {dish_id: i for i, dish_id in enumerate(repeats)}
-                rows.sort(key=lambda d: rank.get(d["id"], len(rank)))
+            repeats = rank_previous(c, a, rows) if x.get("personalize") else []
             rs = catalog()[0]
             return {
                 "restaurants": [

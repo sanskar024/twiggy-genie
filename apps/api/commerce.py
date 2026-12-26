@@ -19,13 +19,14 @@ class Profile(BaseModel):
     budget: int = Field(default=500, gt=0)
     address: str = Field(default="", max_length=300)
     allergies: str = ""
+    delivery_minutes: int | None = Field(default=None, ge=1, le=240)
     lat: float | None = Field(default=None, ge=-90, le=90)
     lng: float | None = Field(default=None, ge=-180, le=180)
 
 
 def profile(p):
     p = p.copy()
-    for k in ("lat", "lng"):
+    for k in ("lat", "lng", "delivery_minutes"):
         if p.get(k) == "":
             p[k] = None
     if "allergens" in p:
@@ -91,7 +92,7 @@ def effective(a):
     names = set(filter(None, p["allergies"].split(", ")))
     p["allergies"] = ", ".join(sorted(names.union(rules.get("avoid", []))))
     p["cap"] = rules.get("cap", 10**9)
-    p["max_eta"] = rules.get("max_eta", 10000)
+    p["max_eta"] = min(p.get("delivery_minutes") or 10000, rules.get("max_eta", 10000))
     return p
 
 
@@ -208,6 +209,47 @@ def previous_matches(c, a, rows):
     return matches
 
 
+def rank_previous(c, a, rows):
+    repeats = previous_matches(c, a, rows)
+    rank = {dish_id: i for i, dish_id in enumerate(repeats)}
+    rows.sort(key=lambda d: rank.get(d["id"], len(rank)))
+    return repeats
+
+
+def refresh_delivery(c, a):
+    p = effective(a)
+    limit = p["max_eta"]
+    if a["cart"]:
+        check(
+            all(i["eta"] <= limit for i in basket(a, False)["items"]),
+            "A cart item takes longer. Remove it or choose a longer delivery time.",
+        )
+    filters = a.get("discovery")
+    if filters is not None:
+        rows = search(p, filters.copy())
+        repeats = rank_previous(c, a, rows)
+        if repeats:
+            a["reorder_id"] = repeats[0]
+            a["reorder_ids"] = repeats
+        a["results"] = rows
+    elif a["cart"]:
+        rid = catalog()[1][next(iter(a["cart"]))]["restaurant_id"]
+        a["menu_name"] = catalog()[0][rid]["name"]
+        a["results"] = search(p, {"restaurant_id": rid, "max_price": 100000})
+    else:
+        a["results"] = favourites(p)
+        a["pending_count"] = 1
+    if a["messages"]:
+        label = f"Within {limit} minutes" if limit < 10000 else "Any delivery time"
+        message = (
+            "Updated matches by estimated delivery time."
+            if a["results"]
+            else "No matches. Try a longer delivery time or another dish."
+        )
+        a["messages"] = (a["messages"] + [label, message])[-60:]
+        a["trace"] = []
+
+
 def favourites(p):
     """Choose distinct dishes for the opening cards from the eligible menu."""
     menu = search(p, {})
@@ -267,10 +309,15 @@ def execute(c, uid, op, x):
     if op in ("profile", "reset_constraints", "cart", "place"):
         a.pop("reorder_id", None)
         a.pop("menu_name", None)
+    timing_only = op == "profile" and set(x) == {"delivery_minutes"}
+    if op in ("profile", "reset_constraints", "cart", "place") and not timing_only:
+        a.pop("discovery", None)
     if op == "profile":
         a["profile"] = profile({**a["profile"], **x})
         a["results"] = []
         invalidate(a)
+        if timing_only:
+            refresh_delivery(c, a)
         basket(a)
     elif op == "reset_constraints":
         check(not a["cart"], "Empty your cart first.")

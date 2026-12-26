@@ -378,6 +378,7 @@ async def act(state):
                 if venue:
                     f["restaurant_name"] = venue[1].strip()
                 category = bool(venue or plan.cuisine or plan.query or plan.min_spice)
+                state["discovery"] = f
                 found = await call(
                     "search_restaurants",
                     **f,
@@ -559,6 +560,9 @@ async def chat(token, text):
         a.pop("reorder_id", None)
         if outcome["plan"].action == "search":
             a.pop("menu_name", None)
+            a.pop("discovery", None)
+            if "discovery" in outcome:
+                a["discovery"] = outcome["discovery"]
             if outcome.get("reorder_id") and a.get("remember", True):
                 a["reorder_id"] = outcome["reorder_id"]
                 a["reorder_ids"] = outcome["reorder_ids"]

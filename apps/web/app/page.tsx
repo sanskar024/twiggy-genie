@@ -1411,6 +1411,24 @@ export default function App() {
                   <ChevronDown size={12} className="shrink-0 text-muted" />
                 </button>
               ))}
+              <label className="relative inline-flex min-h-11 items-center rounded-full border border-line bg-paper text-sm font-semibold text-ink hover:bg-peach">
+                <Clock size={15} className="pointer-events-none absolute left-3 text-muted" />
+                <select
+                  aria-label="Maximum delivery time"
+                  className="min-h-11 appearance-none rounded-full bg-transparent pl-9 pr-8"
+                  value={state.profile.delivery_minutes || ""}
+                  disabled={pending}
+                  onChange={(event) => run("profile", {
+                    delivery_minutes: Number(event.target.value) || null,
+                  })}
+                >
+                  <option value="">Any delivery time</option>
+                  {[15, 20, 25, 30, 40, 45, 60, 90].map((minutes) => (
+                    <option key={minutes} value={minutes}>Within {minutes} min</option>
+                  ))}
+                </select>
+                <ChevronDown size={13} className="pointer-events-none absolute right-3 text-muted" />
+              </label>
             </div>
 
             {limits && (

@@ -36,6 +36,7 @@ def suggest(c, a):
     ids = set()
     a.pop("reorder_id", None)
     a.pop("menu_name", None)
+    a.pop("discovery", None)
     if a.get("remember", True):
         for oid in a["history"][:10]:
             o = get(c, orders, oid)

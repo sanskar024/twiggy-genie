@@ -24,6 +24,44 @@ class Commerce(unittest.TestCase):
         with engine.begin() as c:
             return execute(c, user or self.u, op, x)
 
+    def test_saved_delivery_limit(self):
+        from apps.api.commerce import constrain
+
+        options = search(self.p, {"cuisine": "Desserts"})
+        fastest = min(options, key=lambda d: d["eta"])
+        slowest = max(options, key=lambda d: d["eta"])
+        limit = fastest["eta"]
+        self.assertGreater(slowest["eta"], limit)
+        with engine.begin() as c:
+            a = get(c, accounts, self.u, True)
+            a.update(
+                discovery={"cuisine": "Desserts"}, messages=["desserts", "Options"]
+            )
+            put(c, accounts, self.u, a)
+
+        def choose(minutes):
+            return self.do("profile", delivery_minutes=minutes)["results"]
+
+        self.assertEqual(choose(limit), [d for d in options if d["eta"] <= limit])
+        self.assertEqual(choose(1), [])
+        self.assertEqual(choose(None), options)
+        choose(limit)
+        self.assertTrue(
+            all(d["eta"] <= limit for d in self.do("search", max_eta=90)["results"])
+        )
+        with self.assertRaisesRegex(ValueError, "delivery time"):
+            self.do("cart", dish_id=slowest["id"])
+        self.do("cart", dish_id=fastest["id"])
+        self.do("preview")
+        with self.assertRaisesRegex(ValueError, "cart item"):
+            choose(limit - 1)
+        self.assertEqual(self.do("state")["profile"]["delivery_minutes"], limit)
+        choose(90)
+        self.assertIsNone(self.do("state")["preview"])
+        with engine.begin() as c:
+            constrain(c, self.u, [], "", 1, None)
+        self.assertEqual(self.do("search")["results"], [])
+
     def test_swap_and_isolation(self):
         self.do("cart", dish_id=self.i)
         self.assertFalse(self.do("state", self.v)["items"])
